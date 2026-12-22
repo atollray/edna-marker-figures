@@ -1,6 +1,7 @@
 // 操作画面。図は draw.js、位置の計算は primers.js が受け持つ。
 {
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id), T = MT.t;
+  const paren = (s) => (MT.lang === "en" ? ` (${s})` : `（${s}）`);
   const MAIN = ["12S rRNA", "16S rRNA", "COI", "Cytb", "Control region"];
   const genomes = [...MT.GENOMES], own = [];
   const st = { g: genomes[0], hi: ["12S rRNA"], view: "ring", primers: ["MiFish-U"], noPrimer: false, at: 0 };
@@ -17,8 +18,8 @@
   function taxa() {
     const groups = new Map();
     genomes.forEach((g, i) => {
-      if (!groups.has(g.group)) groups.set(g.group, el("optgroup", { label: g.group }));
-      groups.get(g.group).append(el("option", { value: i, textContent: g.ja ? `${g.ja}（${g.sp}）` : `${g.sp}（${g.acc}）` }));
+      if (!groups.has(g.group)) groups.set(g.group, el("optgroup", { label: T(g.group) }));
+      groups.get(g.group).append(el("option", { value: i, textContent: g.ja ? T(g.ja) + paren(g.sp) : g.sp + paren(g.acc) }));
     });
     $("taxon").replaceChildren(...groups.values());
     $("taxon").value = genomes.indexOf(st.g);
@@ -71,10 +72,10 @@
   function notes() {
     const g = st.g, out = [], count = {};
     for (const x of g.f) if (x.k !== "tRNA") count[x.n] = (count[x.n] || 0) + 1;
-    if (!g.mito) out.push("この record には、ミトコンドリアの配列という記載がありません。");
-    if (!g.circular) out.push("この record は環状と登録されていません。環の長さは record の長さで、ゲノム全体とは限りません。");
-    if (!count["Control region"]) out.push("この record には Control region の注釈がありません。");
-    for (const n in count) if (count[n] > 1) out.push(`この種では、${n} が${count[n]}か所に分かれて注釈されています。`);
+    if (!g.mito) out.push(T("この record には、ミトコンドリアの配列という記載がありません。"));
+    if (!g.circular) out.push(T("この record は環状と登録されていません。環の長さは record の長さで、ゲノム全体とは限りません。"));
+    if (!count["Control region"]) out.push(T("この record には Control region の注釈がありません。"));
+    for (const n in count) if (count[n] > 1) out.push(T("この種では、{0} が{1}か所に分かれて注釈されています。", n, count[n]));
     return out.join(" ");
   }
 
@@ -86,22 +87,22 @@
     $("fig").className = $("bg").value;
     const pic = $("fig").firstChild;
     pic.setAttribute("role", "img");
-    pic.setAttribute("aria-label", `${st.g.sp} の${zoom ? "拡大図" : "環状図"}${st.hi.length ? `。${st.hi.join("、")} を強調` : ""}`);
+    pic.setAttribute("aria-label", T(zoom ? "{0} の拡大図" : "{0} の環状図", st.g.sp) + (st.hi.length ? paren(T("{0} を強調", st.hi.join(", "))) : ""));
     document.querySelectorAll("[data-chip]").forEach((b) => b.setAttribute("aria-pressed", st.hi.includes(b.dataset.chip)));
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === st.view));
     $("clear").hidden = !st.hi.length || zoom;
     $("shapebox").hidden = zoom;
     $("notebox").hidden = !zoom;
     $("primerbox").hidden = !zoom;
-    $("tip").textContent = !zoom ? "図の遺伝子をクリックしても選べます。" : !st.hi.length ? "拡大する領域を選んでください。" : now.cl?.wide ? "選んだ範囲が広すぎるため拡大できません。領域を減らしてください。" : "";
+    $("tip").textContent = !zoom ? T("図の遺伝子をクリックしても選べます。") : !st.hi.length ? T("拡大する領域を選んでください。") : now.cl?.wide ? T("選んだ範囲が広すぎるため拡大できません。領域を減らしてください。") : "";
     $("tip").hidden = !$("tip").textContent;
     $("warn").textContent = notes();
 
     // 離れた領域を選んだときは、どちらを拡大するかを選ぶ
     $("where").hidden = !zoom || now.cls.length < 2;
-    $("where").replaceChildren("拡大する領域", ...now.cls.map((c, i) => {
+    $("where").replaceChildren(T("拡大する領域"), ...now.cls.map((c, i) => {
       const same = now.cls.filter((d) => d.names.join() === c.names.join()).length > 1;
-      const b = el("button", { type: "button", textContent: c.names.join(" + ") + (same ? `（${c.s.toLocaleString("en-US")}〜）` : ""), onclick: () => { st.at = i; draw(); } });
+      const b = el("button", { type: "button", textContent: c.names.join(" + ") + (same ? paren(`${c.s.toLocaleString("en-US")}–`) : ""), onclick: () => { st.at = i; draw(); } });
       b.setAttribute("aria-pressed", i === st.at);
       return b;
     }));
@@ -114,12 +115,12 @@
         st.noPrimer = !st.primers.length;
         draw();
       } });
-      return el("label", {}, c, el("span", {}, p.n, el("span", { textContent: `${p.ja ? `対象：${p.ja}、` : ""}不一致 ${h.mf}・${h.mr} 塩基` })));
+      return el("label", {}, c, el("span", {}, p.n, el("span", { textContent: p.ja ? T("対象：{0}、不一致 {1}・{2} 塩基", T(p.ja), h.mf, h.mr) : T("不一致 {0}・{1} 塩基", h.mf, h.mr) })));
     });
-    $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? "この領域に合う内蔵の primer はありません。" : "先に領域を選んでください。" })]));
+    $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? T("この領域に合う内蔵の primer はありません。") : T("先に領域を選んでください。") })]));
     const lang = $("citelang").value, cap = MT.caption(st.g, options(now), lang);
     $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), lang);
-    $("cap").textContent = cap || "拡大する領域を選ぶと、説明文ができます。";
+    $("cap").textContent = cap || T("拡大する領域を選ぶと、説明文ができます。");
     $("copycap").disabled = !cap;
   }
 
@@ -132,7 +133,7 @@
     const a = el("a", { href: URL.createObjectURL(blob), download: file });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    say(`${file} を保存しました。`);
+    say(T("{0} を保存しました。", file));
   }
   async function toPng() {
     const { svg, W, H } = output(), url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -142,23 +143,23 @@
       await img.decode();
       const c = el("canvas", { width: W * 2.4, height: H * 2.4 });
       c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      return await new Promise((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error("PNG を作れませんでした。"))), "image/png"));
+      return await new Promise((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error("toBlob"))), "image/png"));
     } finally { URL.revokeObjectURL(url); }
   }
-  $("png").onclick = async () => { try { save(await toPng(), name("png")); } catch { say("PNG を作れませんでした。SVG の保存を試してください。"); } };
+  $("png").onclick = async () => { try { save(await toPng(), name("png")); } catch { say(T("PNG を作れませんでした。SVG の保存を試してください。")); } };
   $("svg").onclick = () => save(new Blob([output().svg], { type: "image/svg+xml" }), name("svg"));
   $("copy").onclick = async () => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": toPng() })]);
-      say("画像をコピーしました。スライドに貼り付けられます。");
-    } catch { say("このブラウザでは画像をコピーできませんでした。「PNG を保存」を使ってください。"); }
+      say(T("画像をコピーしました。スライドに貼り付けられます。"));
+    } catch { say(T("このブラウザでは画像をコピーできませんでした。「PNG を保存」を使ってください。")); }
   };
-  const copyText = (from, what) => async () => {
-    try { await navigator.clipboard.writeText($(from).textContent); say(`${what}をコピーしました。`, "citemsg"); }
-    catch { getSelection().selectAllChildren($(from)); say("コピーできなかったので、文章を選択しました。Ctrl+C（Mac は ⌘C）でコピーしてください。", "citemsg"); }
+  const copyText = (from, done) => async () => {
+    try { await navigator.clipboard.writeText($(from).textContent); say(done(), "citemsg"); }
+    catch { getSelection().selectAllChildren($(from)); say(T("コピーできなかったので、文章を選択しました。Ctrl+C（Mac は ⌘C）でコピーしてください。"), "citemsg"); }
   };
-  $("copycap").onclick = copyText("cap", "説明文");
-  $("copycite").onclick = copyText("cite", "クレジット");
+  $("copycap").onclick = copyText("cap", () => T("説明文をコピーしました。"));
+  $("copycite").onclick = copyText("cite", () => T("クレジットをコピーしました。"));
   $("terms").onclick = () => $("termsbox").showModal();
   $("closeterms").onclick = () => $("termsbox").close();
   $("termsbox").onclick = (e) => { if (e.target === $("termsbox")) $("termsbox").close(); }; // 外側を押しても閉じる
@@ -172,16 +173,16 @@
   $("panel").onsubmit = (e) => e.preventDefault();
   $("load").onclick = async () => {
     const acc = $("acc").value.trim();
-    if (!/^[A-Za-z]{1,6}_?\d+(\.\d+)?$/.test(acc)) return say("accession の形が違います。例：NC_002707", "accmsg");
+    if (!/^[A-Za-z]{1,6}_?\d+(\.\d+)?$/.test(acc)) return say(T("accession の形が違います。例：NC_002707"), "accmsg");
     $("load").disabled = true;
-    say("NCBI から読み込んでいます…", "accmsg");
+    say(T("NCBI から読み込んでいます…"), "accmsg");
     try {
       const g = { group: "読み込んだ種", date: new Date().toLocaleDateString("sv"), ...(await MT.fetchRecord(acc)) };
       const old = genomes.findIndex((x) => x.acc === g.acc);
       if (old < 0) genomes.push(g);
       setGenome(old < 0 ? g : genomes[old]);
-      say(`${g.sp}（${g.acc}）を読み込みました。`, "accmsg");
-    } catch (e) { say(e instanceof TypeError ? "NCBI につながりませんでした。ネットの接続を確かめてください。" : e.message, "accmsg"); }
+      say(T("{0}を読み込みました。", g.sp + paren(g.acc)), "accmsg");
+    } catch (e) { say(e instanceof TypeError ? T("NCBI につながりませんでした。ネットの接続を確かめてください。") : e.message, "accmsg"); }
     $("load").disabled = false;
   };
   $("acc").onkeydown = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("load").click(); } };
@@ -189,9 +190,9 @@
     const p = { n: $("pn").value.trim() || `primer ${own.length + 1}`, f: MT.cleanPrimer($("pf").value), r: MT.cleanPrimer($("pr").value) };
     const bad = MT.primerError(p.f) || MT.primerError(p.r);
     if (bad) return say(bad, "ownmsg");
-    if ([...MT.PRIMERS, ...own].some((x) => x.n === p.n)) return say("同じ名前の primer があります。別の名前にしてください。", "ownmsg");
+    if ([...MT.PRIMERS, ...own].some((x) => x.n === p.n)) return say(T("同じ名前の primer があります。別の名前にしてください。"), "ownmsg");
     const h = find(p);
-    if (!h) return say("この種の配列では、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。", "ownmsg");
+    if (!h) return say(T("この種の配列では、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。"), "ownmsg");
     own.push(p);
     // primer のある領域が選ばれていなければ、その領域を選ぶ
     const mid = h.s + h.ins / 2 + h.lf, inside = (c) => MT.dist(c.s, Math.round(mid), st.g.L) < c.len;
@@ -205,8 +206,37 @@
     st.noPrimer = false;
     $("pn").value = $("pf").value = $("pr").value = "";
     draw();
-    say(`${p.n} を追加しました（primer を除いて ${h.ins} bp）。`, "ownmsg");
+    say(T("{0} を追加しました（primer を除いて {1} bp）。", p.n, h.ins), "ownmsg");
   };
 
-  regions(); taxa(); draw();
+  // 画面の言語。HTML に書いた日本語を覚えておき、切り替えるたびに置き換える
+  const fixed = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode, ja = n.data.trim();
+    if (ja in MT.EN) fixed.push(() => { n.data = n.data.replace(/\S[\s\S]*\S|\S/, () => T(ja)); });
+  }
+  for (const a of ["placeholder", "aria-label", "title"]) document.querySelectorAll(`[${a}]`).forEach((e) => {
+    const ja = e.getAttribute(a);
+    if (ja in MT.EN) fixed.push(() => e.setAttribute(a, T(ja)));
+  });
+  const title = document.title;
+  function setLang(lang) {
+    MT.lang = $("lang").value = $("citelang").value = lang;
+    document.documentElement.lang = lang;
+    document.title = T(title);
+    fixed.forEach((f) => f());
+    say("", "accmsg");
+    say("", "ownmsg");
+    taxa();
+    draw();
+  }
+  $("lang").onchange = () => {
+    try { localStorage.setItem("lang", $("lang").value); } catch {}
+    setLang($("lang").value);
+  };
+  let saved = null;
+  try { saved = localStorage.getItem("lang"); } catch {}
+  regions();
+  setLang(/^(ja|en)$/.test(saved) ? saved : /^ja/i.test(navigator.language) ? "ja" : "en");
 }

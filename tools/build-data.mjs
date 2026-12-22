@@ -1,6 +1,7 @@
 // 代表種の配列と注釈を NCBI RefSeq から取り、js/data.js を作る。
 //   node tools/build-data.mjs
 import { writeFile } from "node:fs/promises";
+import "../js/i18n.js";
 import "../js/genbank.js";
 import "../js/primers.js";
 

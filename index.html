@@ -14,7 +14,10 @@
 <h1>eDNA マーカー領域の図ジェネレーター</h1>
 <p>生物と領域を選ぶと、スライドに貼れるミトコンドリアDNAの図ができます。</p>
 </div>
+<div class="tools">
+<select id="lang" aria-label="画面の言語"><option value="ja">日本語</option><option value="en">English</option></select>
 <button type="button" id="terms">利用規約</button>
+</div>
 </header>
 <main>
 <form id="panel">
@@ -105,6 +108,7 @@
 <p class="hint">2026年12月22日</p>
 <button type="button" class="go" id="closeterms">閉じる</button>
 </dialog>
+<script src="js/i18n.js"></script>
 <script src="js/genbank.js"></script>
 <script src="js/primers.js"></script>
 <script src="js/data.js"></script>

@@ -7,7 +7,7 @@
     { n: "12S-V5", f: "TTAGATACCCCACTATGC", r: "TAGAACAGGCTCCTCTAG", target: ["Vertebrata"], ja: "脊椎動物", ref: "Riaz et al. 2011", url: "https://doi.org/10.1093/nar/gkr732" },
     { n: "teleo", f: "ACACCGCCCGTCACTCT", r: "CTTCCGGTACACTTACCATG", target: ["Teleostei"], ja: "真骨類", ref: "Valentini et al. 2016", url: "https://doi.org/10.1111/mec.13428" },
     { n: "Ac16S", f: "CCTTTTGCATCATGATTTAGC", r: "CAGGTGGCTGCTTTTAGGC", target: ["Actinopterygii"], ja: "条鰭類", ref: "Evans et al. 2016", url: "https://doi.org/10.1111/1755-0998.12433" },
-    { n: "Fish16S", f: "GACCCTATGGAGCTTTAGAC", r: "CGCTGTTATCCCTADRGTAACT", target: ["Actinopterygii", "Chondrichthyes"], ja: "魚類", ref: "Berry et al. 2017", url: "https://doi.org/10.1002/ece3.3123" },
+    { n: "Fish16S", f: "GACCCTATGGAGCTTTAGAC", r: "CGCTGTTATCCCTADRGTAACT", target: ["Actinopterygii", "Chondrichthyes"], ja: "魚類（硬骨・軟骨）", ref: "Berry et al. 2017", url: "https://doi.org/10.1002/ece3.3123" },
     { n: "V16S-U", f: "ACGAGAAGACCCYRYGRARCTT", r: "TCTHRRANAGGATTGCGCTGTTA", target: ["Vertebrata"], ja: "脊椎動物", ref: "Wang et al. 2023", url: "https://doi.org/10.3389/fevo.2023.1164206" },
     { n: "mlCOIintF / jgHCO2198", f: "GGWACWGGWTGAACWGTWTAYCCYCC", r: "TANACYTCNGGRTGNCCRAARAAYCA", target: ["Metazoa"], ja: "動物", ref: "Leray et al. 2013", url: "https://doi.org/10.1186/1742-9994-10-34" },
     { n: "LCO1490 / HCO2198", f: "GGTCAACAAATCATAAAGATATTGG", r: "TAAACTTCAGGGTGACCAAAAAATCA", target: ["Metazoa"], ja: "動物", ref: "Folmer et al. 1994", url: "https://pubmed.ncbi.nlm.nih.gov/7881515/" },
@@ -27,7 +27,7 @@
   }
 
   MT.cleanPrimer = (s) => s.toUpperCase().replace(/[^A-Z]/g, "");
-  MT.primerError = (s) => (s.length < 10 ? "primer は 10 塩基以上で入れてください。" : [...s].every((c) => IUPAC[c]) ? "" : "使えない文字があります。A・C・G・T と IUPAC の記号だけを使ってください。");
+  MT.primerError = (s) => (s.length < 10 ? MT.t("primer は 10 塩基以上で入れてください。") : [...s].every((c) => IUPAC[c]) ? "" : MT.t("使えない文字があります。A・C・G・T と IUPAC の記号だけを使ってください。"));
 
   // 両方の向きを調べ、不一致の合計が最も少ない組を返す。無ければ null
   MT.findPrimer = (g, p, { maxmm = 5, max = 2000 } = {}) => {

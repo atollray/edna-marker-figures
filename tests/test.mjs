@@ -1,6 +1,8 @@
 // node --test "tests/*.mjs"
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import "../js/i18n.js";
 import "../js/genbank.js";
 import "../js/primers.js";
 import "../js/data.js";
@@ -133,4 +135,26 @@ test("図の説明文は、図に出ているものだけを書く", () => {
   assert.ok(!MT.caption(G("NC_001606"), { view: "ring", hi: [], primers: [], trna: true }, "en").includes("control region"));
   assert.equal(MT.caption(g, { ...o, cluster: undefined }, "ja"), "");
   for (const x of MT.GENOMES) for (const l of ["ja", "en"]) for (const c of MT.clusters(x, ["16S rRNA"])) assert.ok(!/undefined|NaN/.test(MT.caption(x, { view: "zoom", hi: ["16S rRNA"], cluster: c, primers: [], trna: true }, l)));
+});
+
+test("画面の文にはすべて英語がある", () => {
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), JA = /[\u3040-\u30ff\u4e00-\u9fff]/;
+  const html = read("index.html"), used = new Set();
+  for (const m of html.replace(/<option value="ja">日本語<\/option>/g, "").matchAll(/>([^<>]+)</g)) if (JA.test(m[1])) used.add(m[1].trim());
+  for (const m of html.replace(/<meta[^>]*>/g, "").matchAll(/(?:placeholder|aria-label|title)="([^"]+)"/g)) if (JA.test(m[1])) used.add(m[1]);
+  for (const f of ["app", "genbank", "primers"]) {
+    const code = read(`js/${f}.js`).replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, "");
+    for (const m of code.matchAll(/"([^"\n]*)"/g)) if (JA.test(m[1])) used.add(m[1]);
+  }
+  for (const g of MT.GENOMES) used.add(g.group).add(g.ja);
+  assert.ok(used.size > 90);
+  const holes = (s) => (s.match(/\{\d\}/g) || []).sort().join();
+  for (const s of used) {
+    assert.ok(MT.EN[s], `英語がない: ${s}`);
+    assert.equal(holes(MT.EN[s]), holes(s), s);
+  }
+  for (const s of Object.keys(MT.EN)) {
+    assert.ok(!JA.test(MT.EN[s]), `英語に日本語が残っている: ${s}`);
+    assert.ok(used.has(s) || !JA.test(s), `使っていない: ${s}`);
+  }
 });

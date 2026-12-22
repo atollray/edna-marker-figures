@@ -28,7 +28,7 @@
 
   function parseGenBank(text) {
     const locus = text.match(/^LOCUS\s+\S+\s+(\d+) bp(.*)$/m);
-    if (!locus) throw new Error("GenBank 形式として読めません。");
+    if (!locus) throw new Error(MT.t("GenBank 形式として読めません。"));
     const L = +locus[1];
     const field = (re) => (text.match(re) || [, ""])[1].replace(/\s+/g, " ").trim();
     const org = text.match(/^  ORGANISM\s+(.+)\n((?: {12}.*\n)*)/m) || [, "", ""];
@@ -97,15 +97,15 @@
         await new Promise((ok) => setTimeout(ok, 3000));
         r = await fetch(base + u);
       }
-      if (!r.ok) throw new Error(`NCBI から取得できませんでした(HTTP ${r.status})。`);
+      if (!r.ok) throw new Error(MT.t("NCBI から取得できませんでした（HTTP {0}）。", r.status));
       return r;
     };
     const sum = await (await get(`esummary.fcgi?db=nuccore&retmode=json&id=${id}`)).json();
     const uid = sum.result?.uids?.[0], doc = uid && sum.result[uid];
-    if (!doc || doc.error || !doc.slen) throw new Error("この accession は NCBI で見つかりませんでした。");
-    if (doc.slen > 200000) throw new Error(`長さが ${doc.slen.toLocaleString("en-US")} bp の record です。ミトコンドリアゲノムの accession を入れてください。`);
+    if (!doc || doc.error || !doc.slen) throw new Error(MT.t("この accession は NCBI で見つかりませんでした。"));
+    if (doc.slen > 200000) throw new Error(MT.t("長さが {0} bp の record です。ミトコンドリアゲノムの accession を入れてください。", doc.slen.toLocaleString("en-US")));
     const g = parseGenBank(await (await get(`efetch.fcgi?db=nuccore&rettype=gbwithparts&retmode=text&id=${id}`)).text());
-    if (!g.f.length) throw new Error("この record には遺伝子の注釈がありません。");
+    if (!g.f.length) throw new Error(MT.t("この record には遺伝子の注釈がありません。"));
     return g;
   };
 }

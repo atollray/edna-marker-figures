@@ -2,6 +2,10 @@
 
 環境DNA（eDNA）の発表などで、マーカー領域を説明する図を作るツールです。生物と領域を選ぶと、ミトコンドリアDNAの図をスライド用の画像として保存できます。
 
+画面は日本語と英語に対応しています（右上で切り替え）。
+
+**English:** A browser tool for making mitochondrial DNA figures of eDNA marker regions (12S, 16S, COI and others) for slides and papers. Open `index.html`, choose an organism and regions, and save the figure as PNG or SVG. The interface is available in English (top right). Figures are free to use for any purpose; please consider citing the accession and retrieval date.
+
 ## 使い方
 
 `index.html` をブラウザで開きます。インストールは不要で、ネットにつながっていなくても使えます（ほかの種を NCBI から読み込むときだけ接続が必要です）。
