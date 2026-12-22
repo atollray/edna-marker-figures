@@ -8,7 +8,7 @@
   // 文字の幅はブラウザで測る。種類は draw.js の書体に合わせる
   const pen = document.createElement("canvas").getContext("2d");
   MT.measure = (s, size, bold) => {
-    pen.font = `${bold ? 700 : 400} 100px ${MT.FONT[$("lang").value]}`;
+    pen.font = `${bold ? 700 : 400} 100px ${MT.FONT}`;
     return (pen.measureText(s).width * size) / 100;
   };
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -64,7 +64,7 @@
     return { cls, cl, list, shown: st.view === "zoom" ? shown.slice(0, 4) : [] };
   }
   const options = (now) => ({
-    view: st.view, hi: st.hi, cluster: now.cl, primers: now.shown.map(({ h }) => h), shape: $("shape").value, lang: $("lang").value,
+    view: st.view, hi: st.hi, cluster: now.cl, primers: now.shown.map(({ h }) => h), shape: $("shape").value,
     scale: +$("scale").value, trna: $("trna").checked, bg: $("bg").value, credit: $("credit").checked ? MT.creditLine(st.g) : null,
   });
 
@@ -91,8 +91,8 @@
     $("clear").hidden = !st.hi.length || zoom;
     $("shapebox").hidden = zoom;
     $("primerbox").hidden = !zoom;
-    $("tip").textContent = zoom ? "" : "図の遺伝子をクリックしても選べます。";
-    $("tip").hidden = zoom;
+    $("tip").textContent = !zoom ? "図の遺伝子をクリックしても選べます。" : !st.hi.length ? "拡大する領域を選んでください。" : now.cl?.wide ? "選んだ範囲が広すぎるため拡大できません。領域を減らしてください。" : "";
+    $("tip").hidden = !$("tip").textContent;
     $("warn").textContent = notes();
 
     // 離れた領域を選んだときは、どちらを拡大するかを選ぶ
@@ -115,7 +115,7 @@
       return el("label", {}, c, el("span", {}, p.n, el("span", { textContent: `${p.ja ? `対象：${p.ja}、` : ""}不一致 ${h.mf}・${h.mr} 塩基` })));
     });
     $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? "この領域に合う内蔵の primer はありません。" : "先に領域を選んでください。" })]));
-    $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), $("lang").value);
+    $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), $("citelang").value);
   }
 
   function setGenome(g) { st.g = g; st.at = 0; regions(); taxa(); draw(); }
@@ -157,7 +157,7 @@
   $("taxon").onchange = () => setGenome(genomes[$("taxon").value]);
   $("clear").onclick = () => { st.hi = []; draw(); };
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => { st.view = b.dataset.view; draw(); }; });
-  for (const id of ["bg", "credit", "lang", "scale", "shape", "trna"]) $(id).onchange = draw;
+  for (const id of ["bg", "credit", "citelang", "scale", "shape", "trna"]) $(id).onchange = draw;
   $("fig").onclick = (e) => { const t = e.target.closest("[data-n]"); if (t) toggle(t.dataset.n); };
   $("panel").onsubmit = (e) => e.preventDefault();
   $("load").onclick = async () => {

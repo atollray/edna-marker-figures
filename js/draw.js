@@ -2,15 +2,12 @@
 {
   const MT = (globalThis.MT ??= {});
   const INK = "#16211f", MUTED = "#5f6b73", GRAY = "#d3d9de", TRNA = "#e4e9ec", LINE = "#aab3b9";
-  const FONT = { ja: "BIZ UDPGothic, Hiragino Sans, Meiryo, sans-serif", en: "Arial, Helvetica, sans-serif" };
+  const FONT = "Arial, Helvetica, sans-serif";
   MT.FONT = FONT;
   // 名前を置く場所の候補。環に近く、遺伝子の正面に近い順(外へ何段ずらすか、環に沿って何ラジアンずらすか)
   const SPOTS = [0, 1, 2, 3].flatMap((k) => [0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21, 0.28, -0.28, 0.36, -0.36, 0.45, -0.45].map((d) => [k, d])).sort((a, b) => a[0] + Math.abs(a[1]) * 9 - b[0] - Math.abs(b[1]) * 9);
   const crosses = (line, b) => line.some(([x, y]) => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
-  const WORD = {
-    ja: { none: "の注釈なし", len: "bp は primer を除いた長さ", wide: "領域が広すぎるため拡大できません", pick: "拡大する領域を選んでください" },
-    en: { none: "not annotated", len: "bp: length excluding primers", wide: "Selected region is too wide to enlarge", pick: "Select a region to enlarge" },
-  };
+  const WORD = { none: "not annotated", len: "bp: length excluding primers", wide: "Selected region is too wide to enlarge", pick: "Select a region to enlarge" }; // 図の中の文字は英語だけにする
 
   // 領域の色。環でも操作画面でも同じ色を使う
   MT.color = (n) => (/rRNA/.test(n) ? "#d1480a" : /^CO/.test(n) ? "#1f6fb2" : /^ND/.test(n) ? "#6fb3dd" : /^ATP/.test(n) ? "#0f9471" : /^Cytb/.test(n) ? "#b8568f" : /^Control/.test(n) ? "#5d6870" : "#8a7a52");
@@ -103,7 +100,7 @@
   }
 
   function zoom(g, o, cl, W, H) {
-    const L = g.L, z = 30 * o.scale, word = WORD[o.lang], dist = (a, b) => MT.dist(a, b, L);
+    const L = g.L, z = 30 * o.scale, word = WORD, dist = (a, b) => MT.dist(a, b, L);
     if (!cl) return text(W / 2, H / 2, o.hi.length ? `${o.hi.join(", ")} ${word.none}` : word.pick, { z: 40 });
     if (cl.wide) return text(W / 2, H / 2, word.wide, { z: 40 });
     const pad = Math.max(110, cl.len * 0.12), lo = ((cl.s - pad - 1 + L) % L) + 1, span = cl.len + 2 * pad;
@@ -166,13 +163,13 @@
     return s + names + ring(g, o, { c, R, w, rot: cl.s + cl.len / 2, z: 25 * o.scale, zc: 28, few: 1, W, H });
   }
 
-  // o: view(ring|zoom) hi primers cluster shape(wide|square) lang scale trna bg(white|none) credit live
+  // o: view(ring|zoom) hi primers cluster shape(wide|square) scale trna bg(white|none) credit live
   MT.draw = (g, opt) => {
-    const o = { view: "ring", hi: [], primers: [], shape: "wide", lang: "ja", scale: 1, trna: true, bg: "white", credit: null, live: false, ...opt };
+    const o = { view: "ring", hi: [], primers: [], shape: "wide", scale: 1, trna: true, bg: "white", credit: null, live: false, ...opt };
     const square = o.view === "ring" && o.shape === "square", W = square ? 1200 : 1600, H = square ? 1200 : 900;
     const body = o.view === "zoom" ? zoom(g, o, o.cluster, W, H)
       : ring(g, o, { c: [W / 2, square ? 590 : 445], R: square ? 370 : 300, w: square ? 70 : 58, z: (square ? 34 : 30) * o.scale, zc: square ? 50 : 40, W, H });
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT[o.lang]}">`
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">`
       + (o.bg === "white" ? `<rect width="${W}" height="${H}" fill="#ffffff"/>` : "") + body
       + (o.credit || []).map((t, i, all) => text(W - 24, H - 18 - (all.length - 1 - i) * 26, t, { z: 20, a: "end", fill: MUTED })).join("") + "</svg>";
     return { svg, W, H };

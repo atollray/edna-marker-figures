@@ -100,6 +100,7 @@ test("どの種・領域・設定でも図が描ける", () => {
     for (const x of new Set(g.f.filter((y) => y.k !== "tRNA").map((y) => y.n))) for (const cluster of MT.clusters(g, [x])) for (const o of [{ view: "ring" }, { view: "ring", shape: "square", scale: 1.2 }, { view: "zoom", primers, cluster }]) {
       const { svg } = MT.draw(g, { hi: [x], credit: MT.creditLine(g), ...o });
       assert.ok(!/NaN|undefined|Infinity/.test(svg), `${g.acc} ${x} ${o.view}`);
+      assert.ok(!/[\u3000-\u9fff]/.test(svg), "図の中の文字は英語だけ");
     }
   }
 });
