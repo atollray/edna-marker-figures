@@ -10,7 +10,8 @@ header button { flex: none; background: none; border-color: #fff; color: #fff; }
 header button:hover:not(:disabled) { border-color: #fff; background: #ffffff26; }
 dialog { width: min(640px, calc(100vw - 32px)); max-height: 86vh; overflow-y: auto; border: 0; border-radius: 8px; padding: 24px 28px; color: var(--ink); }
 dialog::backdrop { background: #0a1f22a6; }
-dialog h2 { font-size: 22px; outline: 0; }
+dialog h2 { font-size: 22px; }
+#termstitle:focus-visible { outline: 0; }
 #closeterms { margin-top: 10px; }
 dialog h3 { margin-top: 18px; }
 dialog p, dialog ul { margin: 0 0 8px; }
