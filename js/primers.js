@@ -1,6 +1,8 @@
 // 内蔵の primer と、配列の上での位置の検索。target は NCBI の分類(lineage)に出てくる名前。
+// locus: "rdna" は核の rDNA 用で、書いていないものはミトコンドリア用。also は 2 つ目の出典。
 {
   const MT = (globalThis.MT ??= {});
+  const WHITE = { ref: "White et al. 1990", url: "https://doi.org/10.1016/B978-0-12-372180-8.50042-1" };
   MT.PRIMERS = [
     { n: "MiFish-U", f: "GTCGGTAAAACTCGTGCCAGC", r: "CATAGTGGGGTATCTAATCCCAGTTTG", target: ["Actinopterygii"], ja: "条鰭類", ref: "Miya et al. 2015", url: "https://doi.org/10.1098/rsos.150088" },
     { n: "MiFish-E", f: "GTTGGTAAATCTCGTGCCAGC", r: "CATAGTGGGGTATCTAATCCTAGTTTG", target: ["Chondrichthyes"], ja: "軟骨魚類", ref: "Miya et al. 2015", url: "https://doi.org/10.1098/rsos.150088" },
@@ -11,6 +13,14 @@
     { n: "V16S-U", f: "ACGAGAAGACCCYRYGRARCTT", r: "TCTHRRANAGGATTGCGCTGTTA", target: ["Vertebrata"], ja: "脊椎動物", ref: "Wang et al. 2023", url: "https://doi.org/10.3389/fevo.2023.1164206" },
     { n: "mlCOIintF / jgHCO2198", f: "GGWACWGGWTGAACWGTWTAYCCYCC", r: "TANACYTCNGGRTGNCCRAARAAYCA", target: ["Metazoa"], ja: "動物", ref: "Leray et al. 2013", url: "https://doi.org/10.1186/1742-9994-10-34" },
     { n: "LCO1490 / HCO2198", f: "GGTCAACAAATCATAAAGATATTGG", r: "TAAACTTCAGGGTGACCAAAAAATCA", target: ["Metazoa"], ja: "動物", ref: "Folmer et al. 1994", url: "https://pubmed.ncbi.nlm.nih.gov/7881515/" },
+    { locus: "rdna", n: "SSU_F04 / SSU_R22", f: "GCTTGTCTCAAAGATTAAGCC", r: "GCCTGCTGCCTTCCTTGGA", target: ["Metazoa"], ja: "動物", ref: "Fonseca et al. 2010", url: "https://doi.org/10.1038/ncomms1095" },
+    { locus: "rdna", n: "TAReuk454FWD1 / TAReukREV3", f: "CCAGCASCYGCGGTAATTCC", r: "ACTTTCGTTCTTGATYRA", target: ["Eukaryota"], ja: "真核生物", ref: "Stoeck et al. 2010", url: "https://doi.org/10.1111/j.1365-294X.2009.04480.x" },
+    { locus: "rdna", n: "1389F / 1510R", f: "TTGTACACACCGCCC", r: "CCTTCYGCAGGTTCACCTAC", target: ["Eukaryota"], ja: "真核生物", ref: "Amaral-Zettler et al. 2009", url: "https://doi.org/10.1371/journal.pone.0006372" },
+    { locus: "rdna", n: "ITS1F / ITS2", f: "CTTGGTCATTTAGAGGAAGTAA", r: "GCTGCGTTCTTCATCGATGC", target: ["Fungi"], ja: "菌類", ref: "Gardes & Bruns 1993", url: "https://doi.org/10.1111/j.1365-294X.1993.tb00005.x", also: WHITE },
+    { locus: "rdna", n: "gITS7 / ITS4", f: "GTGARTCATCGARTCTTTG", r: "TCCTCCGCTTATTGATATGC", target: ["Fungi"], ja: "菌類", ref: "Ihrmark et al. 2012", url: "https://doi.org/10.1111/j.1574-6941.2012.01437.x", also: WHITE },
+    { locus: "rdna", n: "UniPlantF / UniPlantR", f: "TGTGAATTGCARRATYCMG", r: "CCCGHYTGAYYTGRGGTCDC", target: ["Streptophyta"], ja: "陸上植物", ref: "Moorhouse-Gann et al. 2018", url: "https://doi.org/10.1038/s41598-018-26648-2" },
+    { locus: "rdna", n: "SYM_VAR_5.8S2 / SYM_VAR_REV", f: "GAATTGCAGAACTCCGTGAACC", r: "CGGGTTCWCTTGTYTGACTTCATGC", target: ["Symbiodiniaceae"], ja: "褐虫藻", ref: "Hume et al. 2018", url: "https://doi.org/10.7717/peerj.4816" },
+    { locus: "rdna", n: "LR0R / LR3", f: "ACCCGCTGAACTTAAGC", r: "CCGTGTTTCAAGACGGG", target: ["Fungi"], ja: "菌類", ref: "Hopple & Vilgalys 1994", url: "https://doi.org/10.1080/00275514.1994.12026378" },
   ];
   const IUPAC = { A: "A", C: "C", G: "G", T: "T", U: "T", R: "AG", Y: "CT", S: "CG", W: "AT", K: "GT", M: "AC", B: "CGT", D: "AGT", H: "ACT", V: "ACG", N: "ACGT", I: "ACGT" };
   const COMP = { A: "T", C: "G", G: "C", T: "A", U: "A", R: "Y", Y: "R", S: "S", W: "W", K: "M", M: "K", B: "V", V: "B", D: "H", H: "D", N: "N", I: "N" };
@@ -31,7 +41,7 @@
 
   // 両方の向きを調べ、不一致の合計が最も少ない組を返す。無ければ null
   MT.findPrimer = (g, p, { maxmm = 5, max = 2000 } = {}) => {
-    const L = g.L, ext = g.seq + g.seq.slice(0, Math.min(L, max + 100));
+    const L = g.L, ext = g.locus === "rdna" ? g.seq : g.seq + g.seq.slice(0, Math.min(L, max + 100)); // rDNA は直線
     let best = null;
     for (const d of [1, -1]) {
       const s = d > 0 ? ext : rc(ext), rs = hits(s, rc(p.r), maxmm);
@@ -45,5 +55,5 @@
     }
     return best;
   };
-  MT.isTarget = (g, p) => p.target.some((t) => g.lin.includes(t));
+  MT.isTarget = (g, p) => g.locus === p.locus && p.target.some((t) => g.lin.includes(t));
 }

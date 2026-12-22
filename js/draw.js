@@ -10,7 +10,8 @@
   const WORD = { none: "not annotated", len: "bp: length excluding primers", wide: "Selected region is too wide to enlarge", pick: "Select a region to enlarge" }; // 図の中の文字は英語だけにする
 
   // 領域の色。環でも操作画面でも同じ色を使う
-  MT.color = (n) => (/rRNA/.test(n) ? "#d1480a" : /^CO/.test(n) ? "#1f6fb2" : /^ND/.test(n) ? "#6fb3dd" : /^ATP/.test(n) ? "#0f9471" : /^Cytb/.test(n) ? "#b8568f" : /^Control/.test(n) ? "#5d6870" : "#8a7a52");
+  const RDNA = { "18S rRNA": "#d1480a", "5.8S rRNA": "#b8568f", "28S rRNA": "#1f6fb2", ITS1: "#0f9471", ITS2: "#0f9471", "5' ETS": "#5d6870", "3' ETS": "#5d6870" };
+  MT.color = (n) => RDNA[n] || (/rRNA/.test(n) ? "#d1480a" : /^CO/.test(n) ? "#1f6fb2" : /^ND/.test(n) ? "#6fb3dd" : /^ATP/.test(n) ? "#0f9471" : /^Cytb/.test(n) ? "#b8568f" : /^Control/.test(n) ? "#5d6870" : "#8a7a52");
   const textColor = (n) => (/^ND/.test(n) ? "#2476a3" : MT.color(n)); // 明るい青は文字だけ濃くする
   const onColor = (n) => (/^ND/.test(n) ? INK : "#ffffff");
 
@@ -26,14 +27,14 @@
 
   // 選んだ領域を、近いもの(間が 1,000 bp 以内)どうしでまとめる。拡大図はこのまとまりごとに描く
   MT.clusters = (g, hi) => {
-    const L = g.L, xs = g.f.filter((x) => hi.includes(x.n)).sort((a, b) => a.s - b.s), out = [];
+    const L = g.L, line = g.locus === "rdna", xs = g.f.filter((x) => hi.includes(x.n)).sort((a, b) => a.s - b.s), out = [];
     for (const x of xs) {
       const z = out.at(-1), len = MT.span(x.s, x.e, L);
       const gap = z ? x.s - (z.s + z.len) : Infinity;
       if (gap <= 1000) { z.len = Math.max(z.len, x.s - z.s + len); z.names.add(x.n); }
       else out.push({ s: x.s, len, names: new Set([x.n]) });
     }
-    if (out.length > 1) { // 起点をまたいだ先とつながるか
+    if (out.length > 1 && !line) { // 起点をまたいだ先とつながるか
       const z = out.at(-1), a = out[0];
       if (a.s + L - (z.s + z.len) <= 1000) {
         z.len = Math.max(z.len, a.s + L - z.s + a.len);
@@ -41,8 +42,11 @@
         out.shift();
       }
     }
-    return out.map((c) => ({ s: c.s, len: Math.min(c.len, L), names: [...c.names], wide: c.len > L * 0.5 }));
+    return out.map((c) => ({ s: c.s, len: Math.min(c.len, L), names: [...c.names], wide: !line && c.len > L * 0.5 }));
   };
+
+  // primer に挟まれた部分の中央が、まとまりの中にあるか
+  MT.inCluster = (g, cl, h) => (g.locus === "rdna" ? (h.s + h.e) / 2 >= cl.s && (h.s + h.e) / 2 < cl.s + cl.len : MT.dist(cl.s, h.s, g.L) + h.ins / 2 < cl.len);
 
   // 遺伝子 1 つ分の弧。向きのあるものは先をとがらせる
   function arc(c, r0, r1, a0, a1, d, fill, attr) {
@@ -99,11 +103,78 @@
       + text(c[0], c[1] + zc * 1.45, `${num(L)} bp`, { z: zc * 0.75, fill: MUTED });
   }
 
+  // 核の rDNA の 1 単位。両端の点線は、この先に配列が続くことを示す
+  const FLANK = 300;
+  const unit = (g) => ({ lo: Math.max(1, g.f[0].s - FLANK), hi: Math.min(g.L, Math.max(...g.f.map((x) => x.e)) + FLANK) });
+  // 名前の中心を、重ならないように左右へ広げる
+  function spread(items, lo, hi, gap) {
+    items.sort((a, b) => a.x - b.x);
+    items.forEach((it) => { it.m = Math.max(lo + it.w / 2, Math.min(hi - it.w / 2, it.x)); });
+    for (let n = 0; n < 200; n++) {
+      let moved = false;
+      for (let i = 1; i < items.length; i++) {
+        const a = items[i - 1], b = items[i], over = a.m + a.w / 2 + gap - (b.m - b.w / 2);
+        if (over <= 0.5) continue;
+        a.m = Math.max(lo + a.w / 2, a.m - over / 2);
+        b.m = Math.min(hi - b.w / 2, b.m + over / 2);
+        moved = true;
+      }
+      if (!moved) break;
+    }
+  }
+
+  // x0〜x1 の幅に単位を描く。small は拡大図の下に置く小さい図
+  function strip(g, o, { x0, x1, y, h, z, small, W }) {
+    const { lo, hi } = unit(g), k = (x1 - x0) / (hi - lo + 1), X = (b) => x0 + (b - lo) * k, any = o.hi.length > 0, cy = y + h / 2;
+    let s = `<path d="M${x0} ${cy}H${x1}" stroke="${LINE}" stroke-width="4"/><path d="M${x0 - 50} ${cy}H${x0}M${x1} ${cy}H${x1 + 50}" stroke="${LINE}" stroke-width="4" stroke-dasharray="4 8"/>`;
+    const up = [], down = [];
+    let names = "";
+    for (const f of g.f) {
+      const u = X(f.s), v = X(f.e + 1), gene = f.k === "rRNA", on = o.hi.includes(f.n), i = gene ? 0 : h * (/ETS/.test(f.n) ? 0.34 : 0.2), m = (u + v) / 2, c = MT.color(f.n);
+      const e = Math.min(1, (v - u) * 0.1), tip = gene && !(f.p && f.e === g.L) ? Math.min(h * 0.32, (v - u) * 0.4) : 0; // 配列の端で切れている遺伝子は、とがらせない
+      const live = o.live ? ` data-n="${esc(f.n)}"` : "";
+      s += `<polygon points="${f1(u + e)} ${f1(y + i)} ${f1(v - e - tip)} ${f1(y + i)}${tip ? ` ${f1(v - e)} ${f1(cy)}` : ""} ${f1(v - e - tip)} ${f1(y + h - i)} ${f1(u + e)} ${f1(y + h - i)}" fill="${!any || on ? c : gene ? GRAY : TRNA}"${live}/>`;
+      const size = on && !small ? z * 1.25 : z, bp = f.p ? "partial" : `${num(MT.span(f.s, f.e, g.L))} bp`, w = Math.max(MT.measure(f.n, size, on), small ? 0 : MT.measure(bp, z * 0.75));
+      const it = { f, on, size, bp, x: m, w, live, fill: on ? c : any ? MUTED : INK };
+      if (gene && MT.measure(f.n, size, on) < v - u - tip - 16) {
+        const white = !any || on, t = text(m - tip / 2, small ? cy + size * 0.36 : cy - size * 0.02, f.n, { z: size, b: on, fill: white ? "#ffffff" : MUTED })
+          + (small ? "" : text(m - tip / 2, cy + size * 0.95, bp, { z: z * 0.75, fill: white ? "#ffffff" : MUTED }));
+        names += o.live ? `<g${live}>${t}</g>` : t;
+      } else if (!small || !any) (/^ITS/.test(f.n) ? up : down).push(it);
+    }
+    for (const [list, dir] of [[up, -1], [down, 1]]) {
+      spread(list, 14, W - 14, 26);
+      for (const it of list) {
+        const i = it.f.k === "rRNA" ? 0 : h * (/ETS/.test(it.f.n) ? 0.34 : 0.2), y0 = dir < 0 ? y + i - 4 : y + h - i + 4, y1 = dir < 0 ? y - 44 : y + h + 44;
+        const base = dir < 0 ? y1 - 12 - (small ? 0 : z * 0.95) : y1 + it.size * 0.85 + 6;
+        const t = `<path d="M${f1(it.x)} ${f1(y0)}L${f1(it.m)} ${f1(y1)}" fill="none" stroke="${it.on || !any ? MT.color(it.f.n) : LINE}" stroke-width="${it.on ? 3 : 2}"/>` + text(it.m, base, it.f.n, { z: it.size, b: it.on, fill: it.fill })
+          + (small ? "" : text(it.m, base + z * 0.95, it.bp, { z: z * 0.75, fill: MUTED }));
+        names += o.live ? `<g${it.live}>${t}</g>` : t;
+      }
+    }
+    return { svg: s + names, X, k };
+  }
+  const title = (g, W, y, z) => {
+    const size = Math.min(z, (z * (W - 120)) / MT.measure(g.sp, z));
+    return text(W / 2, y, g.sp, { z: size, i: 1 }) + text(W / 2, y + z * 1.05, "nuclear rDNA", { z: z * 0.65, fill: MUTED });
+  };
+  function linear(g, o, W, H) {
+    const z = 30 * o.scale, h = 110, x0 = 90, x1 = W - 90, y = H / 2 - h / 2 + 10, { svg, k } = strip(g, o, { x0, x1, y, h, z, W });
+    const by = H - 34, unitLen = [1000, 500, 200, 100].find((n) => n * k <= W * 0.25) || 50, bar = unitLen * k; // 縮尺
+    return svg + title(g, W, H / 2 - 270, 44) + `<path d="M40 ${by}H${f1(40 + bar)}M40 ${by - 8}V${by + 8}M${f1(40 + bar)} ${by - 8}V${by + 8}" stroke="${INK}" stroke-width="3"/>` + text(40, by - 18, `${num(unitLen)} bp`, { z: 24, a: "start" });
+  }
+
   function zoom(g, o, cl, W, H) {
-    const L = g.L, z = 30 * o.scale, word = WORD, dist = (a, b) => MT.dist(a, b, L);
+    const L = g.L, line = g.locus === "rdna", z = 30 * o.scale, word = WORD, dist = (a, b) => MT.dist(a, b, L);
     if (!cl) return text(W / 2, H / 2, o.hi.length ? `${o.hi.join(", ")} ${word.none}` : word.pick, { z: 40 });
     if (cl.wide) return text(W / 2, H / 2, word.wide, { z: 40 });
-    const pad = Math.max(110, cl.len * 0.12), lo = ((cl.s - pad - 1 + L) % L) + 1, span = cl.len + 2 * pad;
+    let pad = Math.max(110, cl.len * 0.12), lo = ((cl.s - pad - 1 + L) % L) + 1, span = cl.len + 2 * pad;
+    if (line) { // 直線なので、配列の端で止める。領域からはみ出す primer も入れる
+      const a = Math.min(cl.s - pad, ...o.primers.map((p) => p.s - 30)), b = Math.max(cl.s + cl.len - 1 + pad, ...o.primers.map((p) => p.e + 30));
+      lo = Math.max(1, Math.round(a));
+      span = Math.min(L, Math.round(b)) - lo + 1;
+      pad = cl.s - lo;
+    }
     const x0 = 100, x1 = 1500, k = (x1 - x0) / span;
 
     // primer を、名前が重ならないように段に分ける
@@ -131,8 +202,11 @@
     const step = z * 2.3, ty = Math.max(230, 34 + rows.length * step + 14), th = 64;
     const c = [W / 2, 655], R = 188, w = 38, h = (cl.len / L) * Math.PI, up = -Math.PI / 2;
     const gx0 = x0 + pad * k, gx1 = gx0 + cl.len * k;
-    let s = `<path d="M${pt(c, R + 3, up - h)}L${f1(gx0)} ${ty + th}L${f1(gx1)} ${ty + th}L${pt(c, R + 3, up + h)}A${R + 3} ${R + 3} 0 ${h * 2 > Math.PI ? 1 : 0} 0 ${pt(c, R + 3, up - h)}Z" fill="#eef1f3"/>`;
+    const small = line && strip(g, o, { x0: 260, x1: 1340, y: 610, h: 56, z: 25 * o.scale, small: 1, W });
+    let s = line ? `<path d="M${f1(small.X(cl.s))} 607L${f1(gx0)} ${ty + th}H${f1(gx1)}L${f1(small.X(cl.s + cl.len))} 607Z" fill="#eef1f3"/>`
+      : `<path d="M${pt(c, R + 3, up - h)}L${f1(gx0)} ${ty + th}L${f1(gx1)} ${ty + th}L${pt(c, R + 3, up + h)}A${R + 3} ${R + 3} 0 ${h * 2 > Math.PI ? 1 : 0} 0 ${pt(c, R + 3, up - h)}Z" fill="#eef1f3"/>`;
     s += `<path d="M${x0} ${ty + th / 2}H${x1}" stroke="${LINE}" stroke-width="4"/>`;
+    const under = [];
     let names = "";
     for (const y of [...g.f].sort((a, b) => o.hi.includes(a.n) - o.hi.includes(b.n))) {
       const t = y.k === "tRNA", len = MT.span(y.s, y.e, L), d0 = dist(lo, y.s), d1 = d0 + len;
@@ -141,14 +215,17 @@
       if (!seen) continue;
       const u = x0 + seen[0] * k + 1, v = x0 + seen[1] * k - 1, bw = v - u, m = ty + th / 2, on = o.hi.includes(y.n);
       if (bw < 3) continue;
-      const tip = on && /CDS|rRNA/.test(y.k) && d0 < span && d1 <= span ? Math.min(26, bw * 0.4) : 0, i = on ? 0 : 8;
+      const tip = on && /CDS|rRNA/.test(y.k) && d0 < span && d1 <= span && !(line && y.p && y.e === L) ? Math.min(26, bw * 0.4) : 0, i = on ? 0 : 8;
       const P = [[y.d < 0 ? u + tip : u, ty + i], [y.d > 0 ? v - tip : v, ty + i], ...(tip && y.d > 0 ? [[v, m]] : []), [y.d > 0 ? v - tip : v, ty + th - i], [y.d < 0 ? u + tip : u, ty + th - i], ...(tip && y.d < 0 ? [[u, m]] : [])];
       s += `<polygon points="${P.map((q) => q.map(f1).join(" ")).join(" ")}" fill="${on ? MT.color(y.n) : t ? TRNA : GRAY}"/>`;
-      const full = `${y.n}  ${num(len)} bp`, size = on ? z * 1.2 : z * 0.72, ok = (q) => MT.measure(q, size, on) < bw - tip * 2 - 10;
+      const full = y.p ? y.n : `${y.n}  ${num(len)} bp`, size = on ? z * 1.2 : z * 0.72, ok = (q) => MT.measure(q, size, on) < bw - tip * 2 - 10;
       if (on && ok(full)) names += text((u + v) / 2, m + size * 0.36, full, { z: size, b: 1, fill: onColor(y.n) });
       else if (ok(y.n)) names += text((u + v) / 2, m + size * 0.36, y.n, { z: size, b: on, fill: on ? onColor(y.n) : MUTED });
+      else if (on && line) under.push({ x: (u + v) / 2, w: MT.measure(y.n, z * 0.95, 1), y });
       else if (on) names += text((u + v) / 2, ty + th + z * 1.05, y.n, { z: z * 0.95, b: 1, fill: textColor(y.n) });
     }
+    spread(under, 14, W - 14, 22); // 狭い領域の名前は、下に並べて線でつなぐ
+    for (const { x, m, y } of under) names += `<path d="M${f1(x)} ${ty + th + 3}L${f1(m)} ${ty + th + 24}" stroke="${MT.color(y.n)}" stroke-width="3"/>` + text(m, ty + th + 28 + z * 0.8, y.n, { z: z * 0.95, b: 1, fill: MT.color(y.n) });
     rows.forEach((row, r) => {
       const y = ty - 26 - (rows.length - 1 - r) * step;
       for (const { p, u, v, mid, label, size } of row) {
@@ -160,6 +237,7 @@
       }
     });
     if (rows.length && o.note) names += text(24, H - 18, word.len, { z: 20, a: "start", fill: MUTED });
+    if (line) return s + names + small.svg + title(g, W, 770, 34);
     return s + names + ring(g, o, { c, R, w, rot: cl.s + cl.len / 2, z: 25 * o.scale, zc: 28, few: 1, W, H });
   }
 
@@ -167,7 +245,7 @@
   MT.draw = (g, opt) => {
     const o = { view: "ring", hi: [], primers: [], shape: "wide", scale: 1, trna: true, note: true, bg: "white", credit: null, live: false, ...opt };
     const square = o.view === "ring" && o.shape === "square", W = square ? 1200 : 1600, H = square ? 1200 : 900;
-    const body = o.view === "zoom" ? zoom(g, o, o.cluster, W, H)
+    const body = o.view === "zoom" ? zoom(g, o, o.cluster, W, H) : g.locus === "rdna" ? linear(g, o, W, H)
       : ring(g, o, { c: [W / 2, square ? 590 : 445], R: square ? 370 : 300, w: square ? 70 : 58, z: (square ? 34 : 30) * o.scale, zc: square ? 50 : 40, W, H });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">`
       + (o.bg === "white" ? `<rect width="${W}" height="${H}" fill="#ffffff"/>` : "") + body
