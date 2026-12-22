@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>eDNA マーカー領域の図ジェネレーター</title>
+<meta name="description" content="生物と領域を選ぶと、ミトコンドリアDNAの環状図と、primer の位置を示す拡大図を作り、スライド用の画像として保存できます。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='6'%3E%3Ccircle cx='16' cy='16' r='11' stroke='%23c3cad0'/%3E%3Cpath d='M16 5a11 11 0 0 1 11 11' stroke='%23d1480a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<h1>eDNA マーカー領域の図ジェネレーター</h1>
+<p>生物と領域を選ぶと、スライドに貼れるミトコンドリアDNAの図ができます。</p>
+</header>
+<main>
+<form id="panel">
+<section>
+<h2><label for="taxon">生物</label></h2>
+<select id="taxon"></select>
+<details id="accbox"><summary>ほかの種を使う</summary>
+<label for="acc">NCBI の accession（ミトコンドリアゲノム）</label>
+<div class="row"><input id="acc" placeholder="例：NC_002707" autocomplete="off" spellcheck="false"><button type="button" id="load">読み込む</button></div>
+<p class="msg" id="accmsg" role="status"></p>
+</details>
+</section>
+<section>
+<h2>領域 <small>複数選べます</small></h2>
+<div class="chips" id="main"></div>
+<details id="morebox"><summary>ほかの遺伝子</summary><div class="chips" id="more"></div></details>
+<button type="button" class="link" id="clear">選択を解除して全体を色分け</button>
+</section>
+<section id="primerbox">
+<h2>primer <small>4組まで</small></h2>
+<div id="primers"></div>
+<details id="ownbox"><summary>自分の primer を追加</summary>
+<label for="pn">名前</label><input id="pn" autocomplete="off">
+<label for="pf">forward（5'→3'）</label><input id="pf" autocomplete="off" spellcheck="false">
+<label for="pr">reverse（5'→3'）</label><input id="pr" autocomplete="off" spellcheck="false">
+<button type="button" id="addp">追加</button>
+<p class="msg" id="ownmsg" role="status"></p>
+</details>
+<p class="hint">位置は配列の一致から計算したものです。増幅できるかどうかは示しません。</p>
+</section>
+</form>
+<div id="stage">
+<div class="tabs" role="group" aria-label="図の種類">
+<button type="button" data-view="ring">環状図</button><button type="button" data-view="zoom">拡大図と primer</button>
+</div>
+<div id="where" class="chips"></div>
+<div id="fig"></div>
+<p id="tip" class="hint"></p>
+<p id="warn"></p>
+<div class="save">
+<button type="button" class="go" id="png">PNG を保存</button>
+<button type="button" id="copy">画像をコピー</button>
+<button type="button" id="svg">SVG を保存</button>
+<label class="opt">背景<select id="bg"><option value="white">白</option><option value="none">透過</option></select></label>
+<label class="check"><input type="checkbox" id="credit" checked>図にクレジットを入れる</label>
+</div>
+<p id="msg" role="status"></p>
+<details id="lookbox"><summary>見た目の設定</summary>
+<div class="look">
+<label class="opt">図の中の言語<select id="lang"><option value="ja">日本語</option><option value="en">English</option></select></label>
+<label class="opt">文字<select id="scale"><option value="0.85">小さめ</option><option value="1" selected>標準</option><option value="1.2">大きめ</option></select></label>
+<label class="opt" id="shapebox">形<select id="shape"><option value="wide">横長（16:9）</option><option value="square">正方形</option></select></label>
+<label class="check"><input type="checkbox" id="trna" checked>tRNA を表示</label>
+</div>
+</details>
+<section class="cite">
+<h2>クレジット</h2>
+<p id="cite"></p>
+<button type="button" id="copycite">クレジットをコピー</button>
+<p class="hint">図は自由に使えます。使った配列の accession と取得日を書くことを勧めます。ツール名の記載は任意です。</p>
+</section>
+</div>
+</main>
+<footer>
+<p>図は代表種1種のものです。同じ分類群でも、遺伝子の並びや長さが違う種があります。accession を読み込むときは、入力した accession を NCBI に送ります。</p>
+</footer>
+<script src="js/genbank.js"></script>
+<script src="js/primers.js"></script>
+<script src="js/data.js"></script>
+<script src="js/draw.js"></script>
+<script src="js/credit.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

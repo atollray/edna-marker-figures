@@ -1,0 +1,49 @@
+// 内蔵の primer と、配列の上での位置の検索。target は NCBI の分類(lineage)に出てくる名前。
+{
+  const MT = (globalThis.MT ??= {});
+  MT.PRIMERS = [
+    { n: "MiFish-U", f: "GTCGGTAAAACTCGTGCCAGC", r: "CATAGTGGGGTATCTAATCCCAGTTTG", target: ["Actinopterygii"], ja: "条鰭類", ref: "Miya et al. 2015", url: "https://doi.org/10.1098/rsos.150088" },
+    { n: "MiFish-E", f: "GTTGGTAAATCTCGTGCCAGC", r: "CATAGTGGGGTATCTAATCCTAGTTTG", target: ["Chondrichthyes"], ja: "軟骨魚類", ref: "Miya et al. 2015", url: "https://doi.org/10.1098/rsos.150088" },
+    { n: "12S-V5", f: "TTAGATACCCCACTATGC", r: "TAGAACAGGCTCCTCTAG", target: ["Vertebrata"], ja: "脊椎動物", ref: "Riaz et al. 2011", url: "https://doi.org/10.1093/nar/gkr732" },
+    { n: "teleo", f: "ACACCGCCCGTCACTCT", r: "CTTCCGGTACACTTACCATG", target: ["Teleostei"], ja: "真骨類", ref: "Valentini et al. 2016", url: "https://doi.org/10.1111/mec.13428" },
+    { n: "Ac16S", f: "CCTTTTGCATCATGATTTAGC", r: "CAGGTGGCTGCTTTTAGGC", target: ["Actinopterygii"], ja: "条鰭類", ref: "Evans et al. 2016", url: "https://doi.org/10.1111/1755-0998.12433" },
+    { n: "Fish16S", f: "GACCCTATGGAGCTTTAGAC", r: "CGCTGTTATCCCTADRGTAACT", target: ["Actinopterygii", "Chondrichthyes"], ja: "魚類", ref: "Berry et al. 2017", url: "https://doi.org/10.1002/ece3.3123" },
+    { n: "V16S-U", f: "ACGAGAAGACCCYRYGRARCTT", r: "TCTHRRANAGGATTGCGCTGTTA", target: ["Vertebrata"], ja: "脊椎動物", ref: "Wang et al. 2023", url: "https://doi.org/10.3389/fevo.2023.1164206" },
+    { n: "mlCOIintF / jgHCO2198", f: "GGWACWGGWTGAACWGTWTAYCCYCC", r: "TANACYTCNGGRTGNCCRAARAAYCA", target: ["Metazoa"], ja: "動物", ref: "Leray et al. 2013", url: "https://doi.org/10.1186/1742-9994-10-34" },
+    { n: "LCO1490 / HCO2198", f: "GGTCAACAAATCATAAAGATATTGG", r: "TAAACTTCAGGGTGACCAAAAAATCA", target: ["Metazoa"], ja: "動物", ref: "Folmer et al. 1994", url: "https://pubmed.ncbi.nlm.nih.gov/7881515/" },
+  ];
+  const IUPAC = { A: "A", C: "C", G: "G", T: "T", U: "T", R: "AG", Y: "CT", S: "CG", W: "AT", K: "GT", M: "AC", B: "CGT", D: "AGT", H: "ACT", V: "ACG", N: "ACGT", I: "ACGT" };
+  const COMP = { A: "T", C: "G", G: "C", T: "A", U: "A", R: "Y", Y: "R", S: "S", W: "W", K: "M", M: "K", B: "V", V: "B", D: "H", H: "D", N: "N", I: "N" };
+  const rc = (s) => [...s].reverse().map((c) => COMP[c] || "N").join("");
+
+  function hits(seq, primer, max) {
+    const sets = [...primer].map((c) => IUPAC[c]), out = [];
+    for (let i = 0; i + sets.length <= seq.length; i++) {
+      let mm = 0;
+      for (let j = 0; j < sets.length && mm <= max; j++) if (!sets[j].includes(seq[i + j])) mm++;
+      if (mm <= max) out.push([mm, i]);
+    }
+    return out;
+  }
+
+  MT.cleanPrimer = (s) => s.toUpperCase().replace(/[^A-Z]/g, "");
+  MT.primerError = (s) => (s.length < 10 ? "primer は 10 塩基以上で入れてください。" : [...s].every((c) => IUPAC[c]) ? "" : "使えない文字があります。A・C・G・T と IUPAC の記号だけを使ってください。");
+
+  // 両方の向きを調べ、不一致の合計が最も少ない組を返す。無ければ null
+  MT.findPrimer = (g, p, { maxmm = 5, max = 2000 } = {}) => {
+    const L = g.L, ext = g.seq + g.seq.slice(0, Math.min(L, max + 100));
+    let best = null;
+    for (const d of [1, -1]) {
+      const s = d > 0 ? ext : rc(ext), rs = hits(s, rc(p.r), maxmm);
+      for (const [mf, fi] of hits(s, p.f, maxmm)) for (const [mr, ri] of rs) {
+        const ins = ri - fi - p.f.length;
+        if (ins < 20 || ins > max || (best && mf + mr >= best.mf + best.mr)) continue;
+        let a = fi, b = ri + p.r.length;
+        if (d < 0) [a, b] = [ext.length - b, ext.length - a];
+        best = { n: p.n, s: (a % L) + 1, e: ((b - 1) % L) + 1, d, ins, mf, mr, lf: p.f.length, lr: p.r.length };
+      }
+    }
+    return best;
+  };
+  MT.isTarget = (g, p) => p.target.some((t) => g.lin.includes(t));
+}
