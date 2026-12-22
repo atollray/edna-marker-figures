@@ -5,7 +5,6 @@
   MT.lang = "ja";
   MT.EN = {
     // 見出しと操作
-    "eDNA マーカー領域の図ジェネレーター": "eDNA Marker Region Figure Generator",
     "生物と領域を選ぶと、スライドに貼れるミトコンドリアDNAの図ができます。": "Choose an organism and regions to make a mitochondrial DNA figure for your slides.",
     "利用規約": "Terms of use",
     "画面の言語": "Display language",

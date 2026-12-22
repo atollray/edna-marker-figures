@@ -220,11 +220,9 @@
     const ja = e.getAttribute(a);
     if (ja in MT.EN) fixed.push(() => e.setAttribute(a, T(ja)));
   });
-  const title = document.title;
   function setLang(lang) {
     MT.lang = $("lang").value = $("citelang").value = lang;
     document.documentElement.lang = lang;
-    document.title = T(title);
     fixed.forEach((f) => f());
     say("", "accmsg");
     say("", "ownmsg");
