@@ -10,8 +10,11 @@
 </head>
 <body>
 <header>
+<div>
 <h1>eDNA マーカー領域の図ジェネレーター</h1>
 <p>生物と領域を選ぶと、スライドに貼れるミトコンドリアDNAの図ができます。</p>
+</div>
+<button type="button" id="terms">利用規約</button>
 </header>
 <main>
 <form id="panel">
@@ -68,17 +71,42 @@
 </div>
 </details>
 <section class="cite">
-<h2>クレジット</h2>
+<div class="save"><h2>図に添える文章</h2>
+<label class="opt">言語<select id="citelang"><option value="ja">日本語</option><option value="en">English</option></select></label></div>
+<h3>図の説明文 <small>クレジットを含みます</small></h3>
+<p id="cap"></p>
+<button type="button" id="copycap">説明文をコピー</button>
+<h3>クレジットだけ</h3>
 <p id="cite"></p>
-<div class="save"><button type="button" id="copycite">クレジットをコピー</button>
-<label class="opt">文章の言語<select id="citelang"><option value="ja">日本語</option><option value="en">English</option></select></label></div>
-<p class="hint">図は自由に使えます。使った配列の accession と取得日を書くことを勧めます。ツール名の記載は任意です。</p>
+<button type="button" id="copycite">クレジットをコピー</button>
+<p id="citemsg" class="msg" role="status"></p>
 </section>
 </div>
 </main>
 <footer>
 <p>図は代表種1種のものです。同じ分類群でも、遺伝子の並びや長さが違う種があります。accession を読み込むときは、入力した accession を NCBI に送ります。</p>
 </footer>
+<dialog id="termsbox" aria-labelledby="termstitle">
+<h2 id="termstitle" tabindex="-1" autofocus>利用規約</h2>
+<h3>作った図</h3>
+<p>発表・論文・授業など、用途を問わず自由に使えます。加工してもかまいません。許可の連絡は不要です。</p>
+<h3>クレジット</h3>
+<p>必須ではありませんが、次の記載を勧めます。</p>
+<ul>
+<li>種名、accession、取得日（図の元データをたどれるように、強く勧めます）</li>
+<li>primer を図に出したときは、その出典論文</li>
+<li>このツールの名前と URL（任意）</li>
+</ul>
+<h3>図の内容</h3>
+<p>図と説明文は、NCBI に登録された配列と注釈から自動で作ったものです。正しさは保証しません。論文などに使う前に、元の record と primer の出典を確かめてください。primer の位置は、その種で増幅できることを示すものではありません。</p>
+<p>このツールを使って生じた損害について、作者は責任を負いません。</p>
+<h3>入力した情報</h3>
+<p>図はブラウザの中で作ります。選んだ内容や入力した primer の配列は、外部に送りません。「ほかの種を使う」で読み込むときだけ、入力した accession を NCBI に送ります。公開ページ（GitHub Pages）では、GitHub が閲覧者の IP アドレスを記録します。</p>
+<h3>コードとデータ</h3>
+<p>コードは MIT License です。内蔵の配列と注釈は NCBI RefSeq のデータで、MIT License の対象ではありません。</p>
+<p class="hint">2026年12月22日</p>
+<button type="button" class="go" id="closeterms">閉じる</button>
+</dialog>
 <script src="js/genbank.js"></script>
 <script src="js/primers.js"></script>
 <script src="js/data.js"></script>

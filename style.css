@@ -5,6 +5,17 @@ body { margin: 0; background: #fff; color: var(--ink); font: 16px/1.6 "BIZ UDPGo
 header { background: var(--sea); color: #fff; padding: 18px max(3vw, 16px); }
 h1 { font-size: 24px; line-height: 1.3; margin: 0; }
 header p { margin: 4px 0 0; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header button { flex: none; background: none; border-color: #fff; color: #fff; }
+header button:hover:not(:disabled) { border-color: #fff; background: #ffffff26; }
+dialog { width: min(640px, calc(100vw - 32px)); max-height: 86vh; overflow-y: auto; border: 0; border-radius: 8px; padding: 24px 28px; color: var(--ink); }
+dialog::backdrop { background: #0a1f22a6; }
+dialog h2 { font-size: 22px; outline: 0; }
+#closeterms { margin-top: 10px; }
+dialog h3 { margin-top: 18px; }
+dialog p, dialog ul { margin: 0 0 8px; }
+dialog ul { padding-left: 1.4em; }
+h3 { font-size: 16px; margin: 0 0 4px; }
 main { display: grid; grid-template-columns: 340px minmax(0, 1fr); }
 #panel { background: var(--ground); padding: 24px 24px 32px max(3vw, 16px); }
 #panel section + section { margin-top: 28px; }
@@ -56,7 +67,11 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; acce
 .msg:empty { display: none; }
 .look { display: flex; flex-wrap: wrap; gap: 12px 20px; padding: 6px 0 12px; }
 .cite { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 18px; }
+.cite h2 { margin: 0; }
+.cite .save { margin: 0; }
+.cite h3 { margin-top: 20px; }
 .cite p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.cite .msg { margin: 10px 0 0; }
 footer { background: var(--ground); padding: 16px max(3vw, 16px); font-size: 14px; color: var(--sub); }
 footer p { margin: 0; }
 @media (max-width: 860px) {

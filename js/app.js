@@ -82,6 +82,7 @@
     const now = current(), zoom = st.view === "zoom", { svg } = MT.draw(st.g, { ...options(now), live: true });
     $("fig").innerHTML = svg;
     say("");
+    say("", "citemsg");
     $("fig").className = $("bg").value;
     const pic = $("fig").firstChild;
     pic.setAttribute("role", "img");
@@ -116,7 +117,10 @@
       return el("label", {}, c, el("span", {}, p.n, el("span", { textContent: `${p.ja ? `対象：${p.ja}、` : ""}不一致 ${h.mf}・${h.mr} 塩基` })));
     });
     $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? "この領域に合う内蔵の primer はありません。" : "先に領域を選んでください。" })]));
-    $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), $("citelang").value);
+    const lang = $("citelang").value, cap = MT.caption(st.g, options(now), lang);
+    $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), lang);
+    $("cap").textContent = cap ? cap + (lang === "ja" ? "" : " ") + $("cite").textContent : "拡大する領域を選ぶと、説明文ができます。";
+    $("copycap").disabled = !cap;
   }
 
   function setGenome(g) { st.g = g; st.at = 0; regions(); taxa(); draw(); }
@@ -149,10 +153,15 @@
       say("画像をコピーしました。スライドに貼り付けられます。");
     } catch { say("このブラウザでは画像をコピーできませんでした。「PNG を保存」を使ってください。"); }
   };
-  $("copycite").onclick = async () => {
-    try { await navigator.clipboard.writeText($("cite").textContent); say("クレジットをコピーしました。"); }
-    catch { getSelection().selectAllChildren($("cite")); say("コピーできなかったので、文章を選択しました。Ctrl+C（Mac は ⌘C）でコピーしてください。"); }
+  const copyText = (from, what) => async () => {
+    try { await navigator.clipboard.writeText($(from).textContent); say(`${what}をコピーしました。`, "citemsg"); }
+    catch { getSelection().selectAllChildren($(from)); say("コピーできなかったので、文章を選択しました。Ctrl+C（Mac は ⌘C）でコピーしてください。", "citemsg"); }
   };
+  $("copycap").onclick = copyText("cap", "図の説明文");
+  $("copycite").onclick = copyText("cite", "クレジット");
+  $("terms").onclick = () => $("termsbox").showModal();
+  $("closeterms").onclick = () => $("termsbox").close();
+  $("termsbox").onclick = (e) => { if (e.target === $("termsbox")) $("termsbox").close(); }; // 外側を押しても閉じる
 
   // 入力
   $("taxon").onchange = () => setGenome(genomes[$("taxon").value]);

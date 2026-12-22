@@ -117,3 +117,20 @@ test("背景とクレジット", () => {
   assert.match(MT.creditText(g, [P("MiFish-U")], "ja"), /MiFish-U（Miya et al\. 2015, https:\/\/doi\.org/);
   assert.ok(!/Primer/.test(MT.creditText(g, [{ n: "自分の", f: "", r: "" }], "ja")));
 });
+
+test("図の説明文は、図に出ているものだけを書く", () => {
+  const g = G("NC_002333"), prs = ["MiFish-U", "teleo"].map((n) => MT.findPrimer(g, P(n)));
+  const ring = MT.caption(g, { view: "ring", hi: ["12S rRNA", "COI"], primers: [], trna: true }, "ja");
+  assert.match(ring, /^Danio rerio のミトコンドリアゲノム（16,596 bp）の遺伝子の配置。12S rRNA、COI を色で示す。/);
+  assert.ok(ring.includes("tRNA") && !ring.includes("primer"));
+  assert.ok(!MT.caption(g, { view: "ring", hi: ["COI"], primers: [], trna: false }, "ja").includes("tRNA"));
+  const o = { view: "zoom", hi: ["12S rRNA", "COI"], cluster: MT.clusters(g, ["12S rRNA"])[0], primers: prs, trna: true };
+  const en = MT.caption(g, o, "en"), ja = MT.caption(g, o, "ja");
+  assert.ok(en.includes("12S rRNA (952 bp)") && en.includes("MiFish-U, 173 bp; teleo, 63 bp") && en.includes("COI is also colored"));
+  assert.ok(ja.includes("MiFish-U が 173 bp、teleo が 63 bp") && ja.includes("環では COI も"));
+  assert.ok(!/primer/i.test(MT.caption(g, { ...o, primers: [] }, "en")));
+  // Control region の注釈がない種では、色の説明にも出さない
+  assert.ok(!MT.caption(G("NC_001606"), { view: "ring", hi: [], primers: [], trna: true }, "en").includes("control region"));
+  assert.equal(MT.caption(g, { ...o, cluster: undefined }, "ja"), "");
+  for (const x of MT.GENOMES) for (const l of ["ja", "en"]) for (const c of MT.clusters(x, ["16S rRNA"])) assert.ok(!/undefined|NaN/.test(MT.caption(x, { view: "zoom", hi: ["16S rRNA"], cluster: c, primers: [], trna: true }, l)));
+});
