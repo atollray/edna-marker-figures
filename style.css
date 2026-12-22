@@ -48,7 +48,8 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; acce
 #warn:empty { display: none; }
 .save { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-top: 16px; }
 .go { background: var(--sea); border-color: var(--sea); color: #fff; font-weight: 700; }
-.opt, .check { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.opt, .check { display: inline-flex; align-items: center; gap: 8px; }
+.opt { white-space: nowrap; }
 .opt select { width: auto; }
 #msg { min-height: 1.6em; margin: 8px 0 0; }
 .msg { margin: 8px 0 0; }

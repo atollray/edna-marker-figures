@@ -65,7 +65,7 @@
   }
   const options = (now) => ({
     view: st.view, hi: st.hi, cluster: now.cl, primers: now.shown.map(({ h }) => h), shape: $("shape").value,
-    scale: +$("scale").value, trna: $("trna").checked, bg: $("bg").value, credit: $("credit").checked ? MT.creditLine(st.g) : null,
+    scale: +$("scale").value, trna: $("trna").checked, note: $("note").checked, bg: $("bg").value, credit: $("credit").checked ? MT.creditLine(st.g) : null,
   });
 
   function notes() {
@@ -90,6 +90,7 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === st.view));
     $("clear").hidden = !st.hi.length || zoom;
     $("shapebox").hidden = zoom;
+    $("notebox").hidden = !zoom;
     $("primerbox").hidden = !zoom;
     $("tip").textContent = !zoom ? "図の遺伝子をクリックしても選べます。" : !st.hi.length ? "拡大する領域を選んでください。" : now.cl?.wide ? "選んだ範囲が広すぎるため拡大できません。領域を減らしてください。" : "";
     $("tip").hidden = !$("tip").textContent;
@@ -157,7 +158,7 @@
   $("taxon").onchange = () => setGenome(genomes[$("taxon").value]);
   $("clear").onclick = () => { st.hi = []; draw(); };
   document.querySelectorAll("[data-view]").forEach((b) => { b.onclick = () => { st.view = b.dataset.view; draw(); }; });
-  for (const id of ["bg", "credit", "citelang", "scale", "shape", "trna"]) $(id).onchange = draw;
+  for (const id of ["bg", "credit", "citelang", "scale", "shape", "trna", "note"]) $(id).onchange = draw;
   $("fig").onclick = (e) => { const t = e.target.closest("[data-n]"); if (t) toggle(t.dataset.n); };
   $("panel").onsubmit = (e) => e.preventDefault();
   $("load").onclick = async () => {

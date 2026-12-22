@@ -107,6 +107,10 @@ test("どの種・領域・設定でも図が描ける", () => {
 
 test("背景とクレジット", () => {
   const g = G("NC_002333");
+  const z = { view: "zoom", hi: ["12S rRNA"], cluster: MT.clusters(g, ["12S rRNA"])[0], primers: [MT.findPrimer(g, P("MiFish-U"))] };
+  assert.ok(MT.draw(g, z).svg.includes("excluding primers"));
+  const off = MT.draw(g, { ...z, note: false }).svg;
+  assert.ok(!off.includes("excluding primers") && off.includes("173 bp"));
   assert.ok(MT.draw(g, {}).svg.includes("<rect width"));
   assert.ok(!MT.draw(g, { bg: "none" }).svg.includes("<rect width"));
   assert.deepEqual(MT.creditLine({ ...g, date: "2026-12-22" }), ["Danio rerio, NC_002333.2", "NCBI RefSeq, 2026-12-22 | edna-marker-figures"]);

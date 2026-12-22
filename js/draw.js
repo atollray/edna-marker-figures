@@ -159,13 +159,13 @@
         names += text(mid, y - 20, label, { z: size, b: 1 });
       }
     });
-    if (rows.length) names += text(24, H - 18, word.len, { z: 20, a: "start", fill: MUTED });
+    if (rows.length && o.note) names += text(24, H - 18, word.len, { z: 20, a: "start", fill: MUTED });
     return s + names + ring(g, o, { c, R, w, rot: cl.s + cl.len / 2, z: 25 * o.scale, zc: 28, few: 1, W, H });
   }
 
-  // o: view(ring|zoom) hi primers cluster shape(wide|square) scale trna bg(white|none) credit live
+  // o: view(ring|zoom) hi primers cluster shape(wide|square) scale trna note(bp の注記) bg(white|none) credit live
   MT.draw = (g, opt) => {
-    const o = { view: "ring", hi: [], primers: [], shape: "wide", scale: 1, trna: true, bg: "white", credit: null, live: false, ...opt };
+    const o = { view: "ring", hi: [], primers: [], shape: "wide", scale: 1, trna: true, note: true, bg: "white", credit: null, live: false, ...opt };
     const square = o.view === "ring" && o.shape === "square", W = square ? 1200 : 1600, H = square ? 1200 : 900;
     const body = o.view === "zoom" ? zoom(g, o, o.cluster, W, H)
       : ring(g, o, { c: [W / 2, square ? 590 : 445], R: square ? 370 : 300, w: square ? 70 : 58, z: (square ? 34 : 30) * o.scale, zc: square ? 50 : 40, W, H });
