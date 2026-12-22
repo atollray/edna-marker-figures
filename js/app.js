@@ -119,7 +119,7 @@
     $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? "この領域に合う内蔵の primer はありません。" : "先に領域を選んでください。" })]));
     const lang = $("citelang").value, cap = MT.caption(st.g, options(now), lang);
     $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), lang);
-    $("cap").textContent = cap ? cap + (lang === "ja" ? "" : " ") + $("cite").textContent : "拡大する領域を選ぶと、説明文ができます。";
+    $("cap").textContent = cap || "拡大する領域を選ぶと、説明文ができます。";
     $("copycap").disabled = !cap;
   }
 
@@ -157,7 +157,7 @@
     try { await navigator.clipboard.writeText($(from).textContent); say(`${what}をコピーしました。`, "citemsg"); }
     catch { getSelection().selectAllChildren($(from)); say("コピーできなかったので、文章を選択しました。Ctrl+C（Mac は ⌘C）でコピーしてください。", "citemsg"); }
   };
-  $("copycap").onclick = copyText("cap", "図の説明文");
+  $("copycap").onclick = copyText("cap", "説明文");
   $("copycite").onclick = copyText("cite", "クレジット");
   $("terms").onclick = () => $("termsbox").showModal();
   $("closeterms").onclick = () => $("termsbox").close();

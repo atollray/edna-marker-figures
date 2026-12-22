@@ -70,7 +70,11 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; margin: 0; acce
 .cite { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 18px; }
 .cite h2 { margin: 0; }
 .cite .save { margin: 0; }
-.cite h3 { margin-top: 20px; }
+.cite h3 { margin: 0; }
+.head { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.icon { display: inline-grid; place-items: center; width: 42px; padding: 0; border-color: transparent; background: none; color: var(--sea); }
+.icon:hover:not(:disabled) { border-color: transparent; background: var(--ground); }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .cite p { margin: 0 0 10px; overflow-wrap: anywhere; }
 .cite .msg { margin: 10px 0 0; }
 footer { background: var(--ground); padding: 16px max(3vw, 16px); font-size: 14px; color: var(--sub); }
