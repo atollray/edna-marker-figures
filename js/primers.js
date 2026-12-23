@@ -1,5 +1,6 @@
 // 内蔵の primer と、配列の上での位置の検索。target は NCBI の分類(lineage)に出てくる名前。
-// locus: "rdna" は核の rDNA 用で、書いていないものはミトコンドリア用。also は 2 つ目の出典。
+// locus: "rdna" は核の rDNA 用、"cp" は葉緑体用で、書いていないものはミトコンドリア用。also は 2 つ目の出典。
+// 数種類を混ぜて使う primer は、f と r を同じ長さの配列の並びで書く。
 {
   const MT = (globalThis.MT ??= {});
   const WHITE = { ref: "White et al. 1990", url: "https://doi.org/10.1016/B978-0-12-372180-8.50042-1" };
@@ -21,6 +22,12 @@
     { locus: "rdna", n: "UniPlantF / UniPlantR", f: "TGTGAATTGCARRATYCMG", r: "CCCGHYTGAYYTGRGGTCDC", target: ["Streptophyta"], ja: "陸上植物", ref: "Moorhouse-Gann et al. 2018", url: "https://doi.org/10.1038/s41598-018-26648-2" },
     { locus: "rdna", n: "SYM_VAR_5.8S2 / SYM_VAR_REV", f: "GAATTGCAGAACTCCGTGAACC", r: "CGGGTTCWCTTGTYTGACTTCATGC", target: ["Symbiodiniaceae"], ja: "褐虫藻", ref: "Hume et al. 2018", url: "https://doi.org/10.7717/peerj.4816" },
     { locus: "rdna", n: "LR0R / LR3", f: "ACCCGCTGAACTTAAGC", r: "CCGTGTTTCAAGACGGG", target: ["Fungi"], ja: "菌類", ref: "Hopple & Vilgalys 1994", url: "https://doi.org/10.1080/00275514.1994.12026378" },
+    { locus: "cp", n: "trnL g / h", f: "GGGCAATCCTGAGCCAA", r: "CCATTGAGTCTCTGCACCTATC", target: ["Streptophyta"], ja: "陸上植物", ref: "Taberlet et al. 2007", url: "https://doi.org/10.1093/nar/gkl938" },
+    { locus: "cp", n: "trnL c / d", f: "CGAAATCGGTAGACGCTACG", r: "GGGGATAGAGGGACTTGAAC", target: ["Streptophyta"], ja: "陸上植物", ref: "Taberlet et al. 1991", url: "https://doi.org/10.1007/BF00037152" },
+    { locus: "cp", n: "rbcLa-F / rbcLa-R", f: "ATGTCACCACAAACAGAGACTAAAGC", r: "GTAAAATCAAGTCCACCRCG", target: ["Streptophyta"], ja: "陸上植物", ref: "Kress & Erickson 2007", url: "https://doi.org/10.1371/journal.pone.0000508", also: { ref: "Kress et al. 2009", url: "https://doi.org/10.1073/pnas.0909820106" } },
+    { locus: "cp", n: "Diat_rbcL_708F / R3", f: ["AGGTGAAGTAAAAGGTTCWTACTTAAA", "AGGTGAAGTTAAAGGTTCWTAYTTAAA", "AGGTGAAACTAAAGGTTCWTACTTAAA"], r: ["CCTTCTAATTTACCWACWACTG", "CCTTCTAATTTACCWACAACAG"], target: ["Bacillariophyta"], ja: "珪藻類", ref: "Vasselon et al. 2017", url: "https://doi.org/10.1016/j.ecolind.2017.06.024" },
+    { locus: "cp", n: "matK 3F_KIM / 1R_KIM", f: "CGTACAGTACTTTTGTGTTTACGAG", r: "ACCCAGTCCATCTGGAAATCTTGGTTC", target: ["Magnoliopsida"], ja: "被子植物", ref: "CBOL Plant Working Group 2009", url: "https://doi.org/10.1073/pnas.0905845106" },
+    { locus: "cp", n: "psbA3'f / trnHf_05", f: "GTTATGCATGAACGTAATGCTC", r: "CGCGCATGGTGGATTCACAATCC", target: ["Streptophyta"], ja: "陸上植物", ref: "Sang et al. 1997", url: "https://doi.org/10.2307/2446155", also: { ref: "Tate & Simpson 2003", url: "" } },
   ];
   const IUPAC = { A: "A", C: "C", G: "G", T: "T", U: "T", R: "AG", Y: "CT", S: "CG", W: "AT", K: "GT", M: "AC", B: "CGT", D: "AGT", H: "ACT", V: "ACG", N: "ACGT", I: "ACGT" };
   const COMP = { A: "T", C: "G", G: "C", T: "A", U: "A", R: "Y", Y: "R", S: "S", W: "W", K: "M", M: "K", B: "V", V: "B", D: "H", H: "D", N: "N", I: "N" };
@@ -41,16 +48,20 @@
 
   // 両方の向きを調べ、不一致の合計が最も少ない組を返す。無ければ null
   MT.findPrimer = (g, p, { maxmm = 5, max = 2000 } = {}) => {
-    const L = g.L, ext = g.locus === "rdna" ? g.seq : g.seq + g.seq.slice(0, Math.min(L, max + 100)); // rDNA は直線
+    // 調べる配列。rDNA は直線、葉緑体はマーカー領域の前後だけ
+    const L = g.L, exts = g.win || [[1, g.locus === "rdna" ? g.seq : g.seq + g.seq.slice(0, Math.min(L, max + 100))]];
+    const fs = [].concat(p.f), rs0 = [].concat(p.r), lf = fs[0].length, lr = rs0[0].length;
     let best = null;
-    for (const d of [1, -1]) {
-      const s = d > 0 ? ext : rc(ext), rs = hits(s, rc(p.r), maxmm);
-      for (const [mf, fi] of hits(s, p.f, maxmm)) for (const [mr, ri] of rs) {
-        const ins = ri - fi - p.f.length;
+    for (const [from, ext] of exts) for (const d of [1, -1]) {
+      const s = d > 0 ? ext : rc(ext), rs = rs0.flatMap((r) => hits(s, rc(r), maxmm));
+      for (const [mf, fi] of fs.flatMap((f) => hits(s, f, maxmm))) for (const [mr, ri] of rs) {
+        const ins = ri - fi - lf;
         if (ins < 20 || ins > max || (best && mf + mr >= best.mf + best.mr)) continue;
-        let a = fi, b = ri + p.r.length;
+        let a = fi, b = ri + lr;
         if (d < 0) [a, b] = [ext.length - b, ext.length - a];
-        best = { n: p.n, s: (a % L) + 1, e: ((b - 1) % L) + 1, d, ins, mf, mr, lf: p.f.length, lr: p.r.length };
+        a += from - 1;
+        b += from - 1;
+        best = { n: p.n, s: (a % L) + 1, e: ((b - 1) % L) + 1, d, ins, mf, mr, lf, lr };
       }
     }
     return best;

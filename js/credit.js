@@ -8,7 +8,7 @@
   // primers は図に出ているものだけを渡す。自分で入れた primer には出典(ref)がない
   MT.creditText = (g, primers, lang) => {
     const cited = primers.filter((p) => p.ref).map((p) => {
-      const refs = [p, p.also].filter(Boolean).map((r) => `${r.ref}, ${r.url}`).join("; ");
+      const refs = [p, p.also].filter(Boolean).map((r) => [r.ref, r.url].filter(Boolean).join(", ")).join("; ");
       return lang === "ja" ? `${p.n}（${refs}）` : `${p.n} (${refs})`;
     });
     return lang === "ja"
@@ -21,6 +21,7 @@
     [/rRNA/, "赤橙が rRNA", "orange-red, rRNA"], [/^CO/, "青が COI〜COIII", "blue, COI–COIII"], [/^ND/, "水色が ND", "light blue, ND"],
     [/^ATP/, "緑が ATP", "green, ATP"], [/^Cytb/, "赤紫が Cytb", "magenta, Cytb"], [/^Control/, "濃い灰色が Control region", "dark gray, control region"],
   ];
+  const CKINDS = [["trnL intron", "赤橙が trnL intron", "orange-red, trnL intron"], ["rbcL", "青が rbcL", "blue, rbcL"], ["matK", "赤紫が matK", "magenta, matK"], ["trnH–psbA", "緑が trnH–psbA", "green, trnH–psbA"]];
   const num = (n) => n.toLocaleString("en-US");
   const and = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`);
   // 核の rDNA の説明文
@@ -55,7 +56,8 @@
   MT.caption = (g, o, lang) => {
     if (g.locus === "rdna") return rdnaCaption(g, o, lang === "ja");
     const ja = lang === "ja", size = `${num(g.L)} bp`, out = [];
-    const what = ja ? (g.mito ? (g.circular ? "ミトコンドリアゲノム" : "ミトコンドリアDNAの配列") : "DNA 配列") : g.mito ? (g.circular ? "mitochondrial genome" : "mitochondrial DNA sequence") : "DNA sequence";
+    const cp = g.locus === "cp";
+    const what = cp ? (ja ? "葉緑体ゲノム" : "chloroplast genome") : ja ? (g.mito ? (g.circular ? "ミトコンドリアゲノム" : "ミトコンドリアDNAの配列") : "DNA 配列") : g.mito ? (g.circular ? "mitochondrial genome" : "mitochondrial DNA sequence") : "DNA sequence";
     const has = (n) => g.f.some((x) => x.n === n), hi = o.hi.filter(has);
     if (o.view === "zoom") {
       const cl = o.cluster;
@@ -69,17 +71,28 @@
       out.push(ja ? `${g.sp} の${what}（${size}）での ${named.join("、")}の位置（下）と、その拡大図（上）。` : `Location of ${and(named)} in the ${g.sp} ${what} (${size}; bottom) and an enlarged view of the region (top).`);
       if (rest.length) out.push(ja ? `環では ${rest.join("、")} も色で示す。` : `${and(rest)} ${rest.length > 1 ? "are" : "is"} also colored on the ring.`);
       if (o.primers.length) out.push(primerText(o.primers, ja));
-      out.push(ja ? "環では、短い遺伝子などの名前を省いた。" : "Some gene names, including those of short genes, are omitted from the ring.");
+      if (cp) out.push(ja ? "環では、マーカー領域のほかの遺伝子の名前を省いた。" : "Names of the other genes are omitted from the ring.");
+      else out.push(ja ? "環では、短い遺伝子などの名前を省いた。" : "Some gene names, including those of short genes, are omitted from the ring.");
     } else {
       out.push(ja ? `${g.sp} の${what}（${size}）の遺伝子の配置。` : `Gene map of the ${g.sp} ${what} (${size}).`);
       if (hi.length) out.push(ja ? `${hi.join("、")} を色で示す。` : `${and(hi)} ${hi.length > 1 ? "are" : "is"} highlighted.`);
       else {
-        const kinds = KINDS.filter(([re]) => g.f.some((x) => x.k !== "tRNA" && re.test(x.n)));
+        const kinds = cp ? CKINDS.filter(([n]) => has(n)) : KINDS.filter(([re]) => g.f.some((x) => x.k !== "tRNA" && re.test(x.n)));
         out.push(ja ? `色は遺伝子の種類を示し、${kinds.map((k) => k[1]).join("、")}。` : `Colors indicate gene types (${kinds.map((k) => k[2]).join("; ")}).`);
       }
+      if (cp) out.push(ja ? "灰色の帯はほかの遺伝子。" : "Gray bands are other genes.");
+    }
+    if (cp) {
+      const sp = g.f.find((x) => x.n === "trnH–psbA"), names = o.view === "ring" ? (hi.length ? hi : ["trnH–psbA"]) : o.cluster.names.concat(hi);
+      if (sp && names.includes(sp.n)) {
+        const mid = [...new Set(MT.within(g, sp).map((x) => x.n))];
+        out.push(ja ? `trnH–psbA は、trnH と psbA の間の領域${mid.length ? `で、この種では ${mid.join("、")} を含む` : ""}。` : `trnH–psbA is the region between trnH and psbA${mid.length ? `, which includes ${and(mid)} in this species` : ""}.`);
+      }
+      if (g.byPrimer && (o.view === "ring" ? !hi.length || hi.includes("trnL intron") : names.includes("trnL intron"))) out.push(ja ? "trnL intron の範囲は、primer c・d の位置から求めた。" : "The trnL intron was located from the positions of primers c and d.");
+      if (g.ir.length) out.push(ja ? `内側の${o.view === "zoom" ? "" : "太い"}線は${o.view === "zoom" ? "、太い部分が" : ""} IR（inverted repeat）${o.view === "zoom" ? "" : "、細い線は LSC（large single-copy region）と SSC（small single-copy region）"}を示す。` : o.view === "zoom" ? "Thick inner lines indicate the inverted repeats (IR)." : "Inner lines show the inverted repeats (IR, thick) and the large and small single-copy regions (LSC and SSC, thin).");
     }
     const t = o.trna && g.f.some((x) => x.k === "tRNA");
-    out.push(ja ? `遺伝子の先のとがった側は、転写の向きを示す。${t ? "名前のない薄い灰色の帯は tRNA。" : ""}` : `Pointed ends show the direction of transcription.${t ? " Unlabeled pale gray bands are tRNA genes." : ""}`);
+    out.push(ja ? `${cp && !g.f.some((x) => x.m && x.k === "CDS" && (o.view === "ring" || hi.includes(x.n))) ? "" : "遺伝子の先のとがった側は、転写の向きを示す。"}${t ? "名前のない薄い灰色の帯は tRNA。" : ""}` : `${cp && !g.f.some((x) => x.m && x.k === "CDS" && (o.view === "ring" || hi.includes(x.n))) ? "" : "Pointed ends show the direction of transcription."}${t ? " Unlabeled pale gray bands are tRNA genes." : ""}`.trim());
     return out.join(ja ? "" : " ");
   };
 }

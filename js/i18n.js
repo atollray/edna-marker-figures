@@ -5,14 +5,15 @@
   MT.lang = "ja";
   MT.EN = {
     // 見出しと操作
-    "生物と領域を選ぶと、スライドに貼れるミトコンドリアDNAや核 rDNA の図ができます。": "Choose an organism and regions to make a figure of mitochondrial DNA or nuclear rDNA for your slides.",
+    "生物と領域を選ぶと、スライドに貼れるミトコンドリアDNA・葉緑体DNA・核 rDNA の図ができます。": "Choose an organism and regions to make a figure of mitochondrial DNA, chloroplast DNA or nuclear rDNA for your slides.",
     "利用規約": "Terms of use",
     "画面の言語": "Display language",
-    "ミトコンドリア": "Mitochondrial",
+    "ミトコンドリア": "mtDNA",
+    "葉緑体": "cpDNA",
     "核 rDNA": "Nuclear rDNA",
     "生物": "Organism",
     "ほかの種を使う": "Use another species",
-    "NCBI の accession（ミトコンドリアゲノムか核 rDNA）": "NCBI accession (mitochondrial genome or nuclear rDNA)",
+    "NCBI の accession（ミトコンドリアゲノム・葉緑体ゲノム・核 rDNA）": "NCBI accession (mitochondrial genome, chloroplast genome or nuclear rDNA)",
     "例：NC_002707": "e.g. NC_002707",
     "読み込む": "Load",
     "領域": "Regions",
@@ -78,6 +79,9 @@
     "ゼブラフィッシュ": "Zebrafish", "ニホンウナギ": "Japanese eel", "コイ": "Common carp", "アユ": "Ayu", "アフリカツメガエル": "African clawed frog", "ニワトリ": "Chicken", "ヒト": "Human", "キイロショウジョウバエ": "Fruit fly", "ウシエビ": "Giant tiger prawn", "マガキ": "Pacific oyster", "アメリカムラサキウニ": "Purple sea urchin", "ウスエダミドリイシ": "Acropora coral",
     "カイアシ類": "Copepods", "クラゲ": "Jellyfishes", "菌類": "Fungi", "植物": "Plants", "珪藻": "Diatoms", "渦鞭毛藻": "Dinoflagellates",
     "アオタテハモドキ": "Blue pansy butterfly", "カラヌス属": "Calanus copepod", "ミドリイガイ": "Asian green mussel", "ヨーロッパムラサキウニ": "Stony sea urchin", "ミズクラゲ属": "Moon jelly", "エノキタケ": "Enoki mushroom", "イネ": "Rice", "スケレトネマ属": "Skeletonema diatom", "プロロケントルム属": "Prorocentrum dinoflagellate", "褐虫藻": "Symbiodiniaceae",
+    "裸子植物": "Gymnosperms", "コケ植物": "Bryophytes", "緑藻": "Green algae", "褐藻": "Brown algae",
+    "シロイヌナズナ": "Thale cress", "アマモ": "Eelgrass", "スギ": "Japanese cedar", "ゼニゴケ": "Common liverwort", "クロレラ属": "Chlorella", "マコンブ": "Kombu kelp", "フェオダクチラム属": "Phaeodactylum diatom",
+    "被子植物": "Flowering plants", "珪藻類": "diatoms",
     "真核生物": "eukaryotes", "陸上植物": "land plants",
     "条鰭類": "ray-finned fishes", "軟骨魚類": "cartilaginous fishes", "脊椎動物": "vertebrates", "真骨類": "teleosts", "魚類（硬骨・軟骨）": "bony and cartilaginous fishes", "動物": "animals",
 
@@ -101,6 +105,8 @@
     "この record では、28S rRNA は {0} と書かれています。": "28S rRNA is labeled {0} in this record.",
     "この record には ITS の注釈がないため、隣り合う rRNA 遺伝子の間を ITS としています。": "ITS is not annotated in this record, so the sequences between adjacent rRNA genes are shown as ITS.",
     "この record は逆向きに登録されているため、18S rRNA が左になるように描いています。": "This record is registered in reverse orientation, so it is drawn with 18S rRNA on the left.",
+    "この record には trnL (UAA) の注釈がないため、trnL intron の範囲を primer c・d の位置から求めています。": "trnL (UAA) is not annotated in this record, so the trnL intron is located from the positions of primers c and d.",
+    "この record には、長い逆向き反復（IR）が見つかりませんでした。": "No long inverted repeats (IR) were found in this record.",
     "この record には Control region の注釈がありません。": "The control region is not annotated in this record.",
     "この種では、{0} が{1}か所に分かれて注釈されています。": "In this species, {0} is annotated in {1} separate places.",
     "{0} を保存しました。": "Saved {0}.",
@@ -117,12 +123,13 @@
     "GenBank 形式として読めません。": "This could not be read as a GenBank record.",
     "NCBI から取得できませんでした（HTTP {0}）。": "Could not get the record from NCBI (HTTP {0}).",
     "この accession は NCBI で見つかりませんでした。": "This accession was not found in NCBI.",
-    "長さが {0} bp の record です。ミトコンドリアゲノムか核 rDNA の accession を入れてください。": "This record is {0} bp long. Enter the accession of a mitochondrial genome or nuclear rDNA.",
+    "長さが {0} bp の record です。ミトコンドリアゲノム・葉緑体ゲノム・核 rDNA の accession を入れてください。": "This record is {0} bp long. Enter the accession of a mitochondrial genome, chloroplast genome or nuclear rDNA.",
     "この record には遺伝子の注釈がありません。": "This record has no gene annotations.",
     "primer は 10 塩基以上で入れてください。": "Primers must be at least 10 bases long.",
     "使えない文字があります。A・C・G・T と IUPAC の記号だけを使ってください。": "Some characters are not allowed. Use only A, C, G, T and IUPAC codes.",
     "同じ名前の primer があります。別の名前にしてください。": "A primer with this name already exists. Use another name.",
     "この種の配列では、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。": "No correctly oriented site with up to 5 mismatches per primer was found in this species.",
+    "マーカー領域とその前後 1,000 bp の中に、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。": "No correctly oriented site with up to 5 mismatches per primer was found within the marker regions and 1,000 bp on either side.",
     "{0} を追加しました（primer を除いて {1} bp）。": "Added {0} ({1} bp excluding primers).",
   };
   MT.t = (ja, ...v) => (MT.lang === "en" ? MT.EN[ja] ?? ja : ja).replace(/\{(\d)\}/g, (_, i) => v[i]);
