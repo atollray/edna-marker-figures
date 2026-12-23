@@ -7,7 +7,10 @@
   MT.creditLine = (g) => [`${g.sp}, ${g.acc}`, `${db(g.acc)}, ${g.date} | ${MT.TOOL}`];
   // primers は図に出ているものだけを渡す。自分で入れた primer には出典(ref)がない
   MT.creditText = (g, primers, lang) => {
-    const cited = primers.filter((p) => p.ref).map((p) => (lang === "ja" ? `${p.n}（${p.ref}, ${p.url}）` : `${p.n} (${p.ref}, ${p.url})`));
+    const cited = primers.filter((p) => p.ref).map((p) => {
+      const refs = [p, p.also].filter(Boolean).map((r) => `${r.ref}, ${r.url}`).join("; ");
+      return lang === "ja" ? `${p.n}（${refs}）` : `${p.n} (${refs})`;
+    });
     return lang === "ja"
       ? `図は ${MT.TOOL}（${MT.SITE}）で作成。配列と注釈：${g.sp}, ${db(g.acc)} ${g.acc}（${g.date} 取得）。${cited.length ? `Primer：${cited.join("、")}。` : ""}`
       : `Figure created with ${MT.TOOL} (${MT.SITE}). Sequence and annotation: ${g.sp}, ${db(g.acc)} ${g.acc} (retrieved ${g.date}).${cited.length ? ` Primers: ${cited.join("; ")}.` : ""}`;
@@ -20,7 +23,37 @@
   ];
   const num = (n) => n.toLocaleString("en-US");
   const and = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")}, and ${xs.at(-1)}`);
+  // 核の rDNA の説明文
+  const RKINDS = [["18S rRNA", "赤橙が 18S rRNA", "orange-red, 18S rRNA"], ["5.8S rRNA", "赤紫が 5.8S rRNA", "magenta, 5.8S rRNA"], ["28S rRNA", "青が 28S rRNA", "blue, 28S rRNA"], [/^ITS/, "緑が ITS", "green, ITS"], [/ETS/, "濃い灰色が ETS", "dark gray, ETS"]];
+  function rdnaCaption(g, o, ja) {
+    const out = [], by = (n) => g.f.find((x) => x.n === n), hi = o.hi.filter(by);
+    const len = (n) => { const x = by(n), t = x.p ? (ja ? "一部のみ" : "partial") : `${num(x.e - x.s + 1)} bp`; return ja ? `${n}（${t}）` : `${n} (${t})`; };
+    if (o.view === "zoom") {
+      const cl = o.cluster;
+      if (!cl) return "";
+      const rest = hi.filter((n) => !cl.names.includes(n));
+      out.push(ja ? `${g.sp} の核 rDNA での ${cl.names.map(len).join("、")}の位置（下）と、その拡大図（上）。` : `Location of ${and(cl.names.map(len))} in the ${g.sp} nuclear ribosomal DNA (rDNA; bottom) and an enlarged view of the region (top).`);
+      if (rest.length) out.push(ja ? `下の図では ${rest.join("、")} も色で示す。` : `${and(rest)} ${rest.length > 1 ? "are" : "is"} also colored in the bottom map.`);
+      if (o.primers.length) out.push(primerText(o.primers, ja));
+    } else {
+      out.push(ja ? `${g.sp} の核 rDNA の領域の配置。` : `Map of the ${g.sp} nuclear ribosomal DNA (rDNA).`);
+      const kinds = RKINDS.filter(([n]) => g.f.some((x) => (typeof n === "string" ? x.n === n : n.test(x.n))));
+      out.push(hi.length ? (ja ? `${hi.join("、")} を色で示す。` : `${and(hi)} ${hi.length > 1 ? "are" : "is"} highlighted.`)
+        : ja ? `色は領域の種類を示し、${kinds.map((k) => k[1]).join("、")}。` : `Colors indicate regions (${kinds.map((k) => k[2]).join("; ")}).`);
+    }
+    const its = g.f.some((x) => /^ITS/.test(x.n)), ets = g.f.some((x) => /ETS/.test(x.n));
+    const abbr = [its && ["ITS", "internal transcribed spacer"], ets && ["ETS", "external transcribed spacer"]].filter(Boolean);
+    if (abbr.length) out.push(ja ? `${abbr.map((a) => a.join("：")).join("、")}。` : `${abbr.map((a) => a.join(", ")).join("; ")}.`);
+    if (g.between) out.push(ja ? "ITS は、隣り合う rRNA 遺伝子の間とした。" : "ITS regions were defined as the sequences between adjacent rRNA genes.");
+    out.push(ja ? "rRNA 遺伝子の先のとがった側は、転写の向きを示す。両端の点線は、この先に配列が続くことを示す。" : "Pointed ends of the rRNA genes show the direction of transcription. Dotted ends indicate that the sequence continues.");
+    return out.join(ja ? "" : " ");
+  }
+  const primerText = (primers, ja) => (ja
+    ? `黒い三角は primer の位置と向き、その間の線は primer に挟まれた部分を示す。primer を除いた長さは、${primers.map((p) => `${p.n} が ${num(p.ins)} bp`).join("、")}。primer の位置は配列の一致から計算した。`
+    : `Black triangles show the position and direction of the primers, and the lines show the regions between them (length excluding primers: ${primers.map((p) => `${p.n}, ${num(p.ins)} bp`).join("; ")}). Primer positions were determined by sequence matching.`);
+
   MT.caption = (g, o, lang) => {
+    if (g.locus === "rdna") return rdnaCaption(g, o, lang === "ja");
     const ja = lang === "ja", size = `${num(g.L)} bp`, out = [];
     const what = ja ? (g.mito ? (g.circular ? "ミトコンドリアゲノム" : "ミトコンドリアDNAの配列") : "DNA 配列") : g.mito ? (g.circular ? "mitochondrial genome" : "mitochondrial DNA sequence") : "DNA sequence";
     const has = (n) => g.f.some((x) => x.n === n), hi = o.hi.filter(has);
@@ -35,9 +68,7 @@
       const rest = hi.filter((n) => !cl.names.includes(n));
       out.push(ja ? `${g.sp} の${what}（${size}）での ${named.join("、")}の位置（下）と、その拡大図（上）。` : `Location of ${and(named)} in the ${g.sp} ${what} (${size}; bottom) and an enlarged view of the region (top).`);
       if (rest.length) out.push(ja ? `環では ${rest.join("、")} も色で示す。` : `${and(rest)} ${rest.length > 1 ? "are" : "is"} also colored on the ring.`);
-      if (o.primers.length) out.push(ja
-        ? `黒い三角は primer の位置と向き、その間の線は primer に挟まれた部分を示す。primer を除いた長さは、${o.primers.map((p) => `${p.n} が ${num(p.ins)} bp`).join("、")}。primer の位置は配列の一致から計算した。`
-        : `Black triangles show the position and direction of the primers, and the lines show the regions between them (length excluding primers: ${o.primers.map((p) => `${p.n}, ${num(p.ins)} bp`).join("; ")}). Primer positions were determined by sequence matching.`);
+      if (o.primers.length) out.push(primerText(o.primers, ja));
       out.push(ja ? "環では、短い遺伝子などの名前を省いた。" : "Some gene names, including those of short genes, are omitted from the ring.");
     } else {
       out.push(ja ? `${g.sp} の${what}（${size}）の遺伝子の配置。` : `Gene map of the ${g.sp} ${what} (${size}).`);

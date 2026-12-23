@@ -6,10 +6,11 @@ import "../js/i18n.js";
 import "../js/genbank.js";
 import "../js/primers.js";
 import "../js/data.js";
+import "../js/data-rdna.js";
 import "../js/draw.js";
 import "../js/credit.js";
 
-const G = (acc) => MT.GENOMES.find((g) => g.acc.startsWith(acc));
+const G = (acc) => [...MT.GENOMES, ...MT.RDNA].find((g) => g.acc.startsWith(acc));
 const P = (n) => MT.PRIMERS.find((p) => p.n === n);
 const F = (g, n) => g.f.filter((x) => x.n === n);
 
@@ -97,8 +98,8 @@ test("近い領域はまとめ、離れた領域は分ける", () => {
 });
 
 test("どの種・領域・設定でも図が描ける", () => {
-  for (const g of MT.GENOMES) {
-    const primers = MT.PRIMERS.map((p) => MT.findPrimer(g, p)).filter(Boolean);
+  for (const g of [...MT.GENOMES, ...MT.RDNA]) {
+    const primers = MT.PRIMERS.filter((p) => p.locus === g.locus).map((p) => MT.findPrimer(g, p)).filter(Boolean);
     for (const x of new Set(g.f.filter((y) => y.k !== "tRNA").map((y) => y.n))) for (const cluster of MT.clusters(g, [x])) for (const o of [{ view: "ring" }, { view: "ring", shape: "square", scale: 1.2 }, { view: "zoom", primers, cluster }]) {
       const { svg } = MT.draw(g, { hi: [x], credit: MT.creditLine(g), ...o });
       assert.ok(!/NaN|undefined|Infinity/.test(svg), `${g.acc} ${x} ${o.view}`);
@@ -146,7 +147,7 @@ test("画面の文にはすべて英語がある", () => {
     const code = read(`js/${f}.js`).replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, "");
     for (const m of code.matchAll(/"([^"\n]*)"/g)) if (JA.test(m[1])) used.add(m[1]);
   }
-  for (const g of MT.GENOMES) used.add(g.group).add(g.ja);
+  for (const g of [...MT.GENOMES, ...MT.RDNA]) used.add(g.group).add(g.ja);
   assert.ok(used.size > 90);
   const holes = (s) => (s.match(/\{\d\}/g) || []).sort().join();
   for (const s of used) {
@@ -157,4 +158,117 @@ test("画面の文にはすべて英語がある", () => {
     assert.ok(!JA.test(MT.EN[s]), `英語に日本語が残っている: ${s}`);
     assert.ok(used.has(s) || !JA.test(s), `使っていない: ${s}`);
   }
+});
+
+// ---- 核の rDNA ----
+test("rDNA の record は、18S から 28S までが順に並んでいる", () => {
+  assert.equal(MT.RDNA.length, 14);
+  for (const g of MT.RDNA) {
+    assert.equal(g.seq.length, g.L, g.acc);
+    assert.equal(g.locus, "rdna");
+    const x = ["18S rRNA", "ITS1", "5.8S rRNA", "ITS2", "28S rRNA"].map((n) => { const f = F(g, n); assert.equal(f.length, 1, `${g.acc} ${n}`); return f[0]; });
+    for (let i = 1; i < 5; i++) assert.equal(x[i].s, x[i - 1].e + 1, `${g.acc} ${x[i].n}`);
+    assert.ok(x[2].e - x[2].s > 140 && x[2].e - x[2].s < 180, `${g.acc} 5.8S`);
+    // V9 の reverse primer は 18S の終わりにある。注釈の境界がずれた record を内蔵に入れないための確認
+    const v9 = MT.findPrimer(g, P("1389F / 1510R"));
+    if (v9) assert.ok(x[0].e - v9.e >= 0 && x[0].e - v9.e < 20, `${g.acc} 18S の終わり`);
+    if (!x[0].p) assert.ok(x[0].e - x[0].s > 1750 && x[0].e - x[0].s < 2000, `${g.acc} 18S`);
+  }
+  assert.deepEqual(MT.RDNA.filter((g) => g.f.some((x) => x.p)).map((g) => g.acc), ["MK142298.1"]);
+  // 注釈のないヒトの ITS は、rRNA の間とする
+  const h = G("NR_145819");
+  assert.ok(h.between);
+  assert.deepEqual(["ITS1", "ITS2"].map((n) => [F(h, n)[0].s, F(h, n)[0].e]), [[5524, 6600], [6758, 7924]]);
+});
+
+const gb = (rows, seq, extra = "") => `LOCUS       XX000002                  ${seq.length} bp    DNA     linear   PLN 01-JAN-2020
+VERSION     XX000002.1
+  ORGANISM  Testus fungus
+            Eukaryota; Fungi.
+FEATURES             Location/Qualifiers
+     source          1..${seq.length}
+                     /organism="Testus fungus"${extra}
+${rows.map(([k, l, q]) => `     ${k.padEnd(16)}${l}\n                     ${q}`).join("\n")}
+ORIGIN
+        1 ${seq.toLowerCase()}
+//
+`;
+test("rDNA の注釈の書き方の違いと、逆向き・くり返しの record", () => {
+  const seq = "ACGTTGCAAC".repeat(20) + "GGATC";
+  const names = (rows, extra) => { const g = MT.parseGenBank(gb(rows, seq, extra)); return [g, g.f.map((x) => [x.n, x.s, x.e])]; };
+  const want = [["5' ETS", 1, 9], ["18S rRNA", 10, 50], ["ITS1", 51, 80], ["5.8S rRNA", 81, 100], ["ITS2", 101, 130], ["28S rRNA", 131, 200]];
+  const [g, a] = names([["intron", "1..9", '/note="external transcribed spacer"'], ["rRNA", "10..50", '/product="small subunit ribosomal RNA"'], ["misc_RNA", "51..80", '/product="internal transcribed spacer 1"'],
+    ["rRNA", "81..100", '/product="5.8S ribosomal RNA"'], ["misc_feature", "101..130", '/note="internal transcribed spacer 2, ITS2"'], ["rRNA", "131..200", '/product="25S ribosomal RNA"'], ["rRNA", "202..205", '/product="18S ribosomal RNA"']]);
+  assert.deepEqual(a, want);
+  assert.equal(g.lsu, "25S");
+  // 逆向きの record は、18S が左になるように裏返す
+  const L = seq.length, c = (s, e) => `complement(${L + 1 - e}..${L + 1 - s})`;
+  const [r] = names([["rRNA", c(131, 200), '/product="28S ribosomal RNA"'], ["rRNA", c(81, 100), '/product="5.8S ribosomal RNA"'], ["rRNA", c(10, 50), '/product="18S ribosomal RNA"']]);
+  assert.ok(r.flip && r.between);
+  assert.deepEqual(r.f.map((x) => [x.n, x.s, x.e]), want.slice(1));
+  assert.equal(r.seq.slice(0, 5), "GATCC");
+  // 位置の分からない record は、遺伝子なしとして扱う。ミトコンドリアの rRNA は rDNA としない
+  assert.equal(names([["misc_RNA", "<1..>205", '/note="contains 18S ribosomal RNA, internal transcribed spacer 1, 5.8S ribosomal RNA"']])[1].length, 0);
+  assert.equal(names([["rRNA", "10..50", '/product="small subunit ribosomal RNA"']], '\n                     /organelle="mitochondrion"')[0].locus, undefined);
+});
+
+test("rDNA の primer は注釈と合う場所にあり、ミトコンドリアの primer と混ざらない", () => {
+  const want = { "SSU_F04 / SSU_R22": ["18S rRNA", "18S rRNA"], "TAReuk454FWD1 / TAReukREV3": ["18S rRNA", "18S rRNA"], "1389F / 1510R": ["18S rRNA", "18S rRNA"], "ITS1F / ITS2": ["18S rRNA", "5.8S rRNA"],
+    "gITS7 / ITS4": ["5.8S rRNA", "28S rRNA"], "UniPlantF / UniPlantR": ["5.8S rRNA", "28S rRNA"], "SYM_VAR_5.8S2 / SYM_VAR_REV": ["5.8S rRNA", "28S rRNA"], "LR0R / LR3": ["28S rRNA", "28S rRNA"] };
+  const seen = new Set();
+  for (const g of MT.RDNA) for (const p of MT.PRIMERS.filter((q) => MT.isTarget(g, q))) {
+    const h = MT.findPrimer(g, p), at = (b) => g.f.find((x) => x.s <= b && b <= x.e)?.n;
+    if (!h && g.f.some((x) => x.p)) continue; // 一部だけの record には、primer の位置がないことがある
+    assert.ok(h && h.mf + h.mr <= 1, `${g.acc} ${p.n}`);
+    assert.deepEqual([at(h.s), at(h.e)], want[p.n], `${g.acc} ${p.n}`);
+    seen.add(p.n);
+  }
+  assert.equal(seen.size, 8);
+  // 領域の外から始まる primer も、挟まれた部分がその領域にあれば選べる
+  const e = G("MH468771"), on = (hi) => MT.PRIMERS.filter((p) => MT.isTarget(e, p) && MT.inCluster(e, MT.clusters(e, hi)[0], MT.findPrimer(e, p))).map((p) => p.n);
+  assert.deepEqual(on(["ITS1"]), ["ITS1F / ITS2"]);
+  assert.deepEqual(on(["ITS2"]), ["gITS7 / ITS4"]);
+  assert.ok(!MT.isTarget(G("NC_002333"), P("1389F / 1510R")) && !MT.isTarget(G("JN628435"), P("MiFish-U")));
+});
+
+test("rDNA は直線として扱う", () => {
+  const g = G("KM036282");
+  // 端どうしをつながない。全部を選んでも拡大できる
+  assert.equal(MT.clusters(g, ["18S rRNA", "28S rRNA"]).length, 1);
+  assert.ok(!MT.clusters(g, g.f.map((x) => x.n))[0].wide);
+  const seq = g.seq.slice(700) + g.seq.slice(0, 700); // V4 の途中で切ると、もう見つからない
+  assert.equal(MT.findPrimer({ ...g, seq }, P("TAReuk454FWD1 / TAReukREV3")), null);
+});
+
+test("rDNA の全体図の縮尺は、図の幅の 4 分の 1 に収まる", () => {
+  for (const g of MT.RDNA) for (const shape of ["wide", "square"]) {
+    const { svg, W } = MT.draw(g, { shape }), [, end] = svg.match(/M40 \d+H([\d.]+)M40/);
+    assert.ok(end - 40 > 20 && end - 40 <= W * 0.25 + 1, `${g.acc} ${shape} ${end}`);
+  }
+});
+
+test("rDNA の説明文とクレジット", () => {
+  const g = G("MH468771"), p = P("ITS1F / ITS2"), o = { view: "zoom", hi: ["ITS1"], cluster: MT.clusters(g, ["ITS1"])[0], primers: [MT.findPrimer(g, p)], trna: true };
+  assert.match(MT.caption(g, o, "en"), /^Location of ITS1 \(234 bp\) in the Flammulina velutipes nuclear ribosomal DNA .*ITS1F \/ ITS2, 322 bp/);
+  assert.match(MT.caption(g, { ...o, view: "ring", hi: [], primers: [] }, "ja"), /緑が ITS。ITS：internal transcribed spacer。/);
+  assert.ok(MT.caption(G("NR_145819"), o, "ja").includes("隣り合う rRNA 遺伝子の間"));
+  assert.ok(MT.caption(G("MK142298"), { ...o, view: "zoom", hi: ["28S rRNA"], cluster: MT.clusters(G("MK142298"), ["28S rRNA"])[0], primers: [] }, "ja").includes("28S rRNA（一部のみ）"));
+  assert.match(MT.creditText(g, [p], "en"), /GenBank MH468771\.1 .*Gardes & Bruns 1993, .*; White et al\. 1990, /);
+  for (const x of MT.RDNA) for (const l of ["ja", "en"]) for (const view of ["ring", "zoom"]) for (const n of x.f.map((f) => f.n)) {
+    const s = MT.caption(x, { view, hi: [n], cluster: MT.clusters(x, [n])[0], primers: [], trna: true }, l);
+    assert.ok(s && !/undefined|NaN|mitochond|ミトコンドリア|tRNA/.test(s), `${x.acc} ${n}`);
+  }
+});
+
+test("NCBI への接続に失敗したら、1 度だけやり直す", async (t) => {
+  const real = [globalThis.fetch, globalThis.setTimeout];
+  t.after(() => { [globalThis.fetch, globalThis.setTimeout] = real; });
+  globalThis.setTimeout = (f) => f(); // 待ち時間を省く
+  let n = 0;
+  globalThis.fetch = async () => { n++; throw new TypeError("Failed to fetch"); };
+  await assert.rejects(MT.fetchRecord("XX000001"), TypeError);
+  assert.equal(n, 2);
+  n = 0;
+  globalThis.fetch = async () => { if (n++ === 0) throw new TypeError("Failed to fetch"); return { ok: true, status: 200, json: async () => ({ result: { uids: ["1"], 1: { slen: 300000 } } }) }; };
+  await assert.rejects(MT.fetchRecord("XX000001"), /300,000/);
 });
