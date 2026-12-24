@@ -8,10 +8,11 @@ import "../js/primers.js";
 import "../js/data.js";
 import "../js/data-cp.js";
 import "../js/data-rdna.js";
+import "../js/data-16s.js";
 import "../js/draw.js";
 import "../js/credit.js";
 
-const G = (acc) => [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA].find((g) => g.acc.startsWith(acc));
+const G = (acc) => [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA, ...MT.PROK].find((g) => g.acc.startsWith(acc));
 const P = (n) => MT.PRIMERS.find((p) => p.n === n);
 const F = (g, n) => g.f.filter((x) => x.n === n);
 
@@ -99,7 +100,7 @@ test("近い領域はまとめ、離れた領域は分ける", () => {
 });
 
 test("どの種・領域・設定でも図が描ける", () => {
-  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA]) {
+  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA, ...MT.PROK]) {
     const primers = MT.PRIMERS.filter((p) => p.locus === g.locus).map((p) => MT.findPrimer(g, p)).filter(Boolean);
     for (const x of new Set(g.f.filter((y) => MT.isRegion(g, y)).map((y) => y.n))) for (const cluster of MT.clusters(g, [x])) for (const o of [{ view: "ring" }, { view: "ring", shape: "square", scale: 1.2 }, { view: "zoom", primers, cluster }]) {
       const { svg } = MT.draw(g, { hi: [x], credit: MT.creditLine(g), ...o });
@@ -148,7 +149,7 @@ test("画面の文にはすべて英語がある", () => {
     const code = read(`js/${f}.js`).replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, "");
     for (const m of code.matchAll(/"([^"\n]*)"/g)) if (JA.test(m[1])) used.add(m[1]);
   }
-  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA]) used.add(g.group).add(g.ja);
+  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA, ...MT.PROK]) used.add(g.group).add(g.ja);
   assert.ok(used.size > 90);
   const holes = (s) => (s.match(/\{\d\}/g) || []).sort().join();
   for (const s of used) {
@@ -323,5 +324,73 @@ test("葉緑体の名前・説明文・図", () => {
   for (const x of MT.CPDNA) for (const l of ["ja", "en"]) for (const view of ["ring", "zoom"]) for (const n of x.f.filter((f) => f.m).map((f) => f.n)) for (const hi of [[n], []]) {
     const s = MT.caption(x, { view, hi, cluster: MT.clusters(x, [n])[0], primers: [], trna: true }, l);
     assert.ok(s && !/undefined|NaN|mitochond|ミトコンドリア|  /.test(s), `${x.acc} ${n} ${s}`);
+  }
+});
+
+// ---- 細菌・古細菌の 16S ----
+test("16S の可変領域は、大腸菌の位置を配列の並びで当てはめる", () => {
+  assert.equal(MT.PROK.length, 8);
+  const at = (g) => g.f.map((x) => [x.s, x.e]), [e] = MT.PROK;
+  assert.deepEqual(at(e), [[69, 99], [137, 242], [433, 497], [576, 682], [822, 879], [986, 1043], [1117, 1173], [1243, 1294], [1435, 1465]]);
+  for (const g of MT.PROK) {
+    assert.ok(g.locus === "16s" && g.seq.length === g.L && g.L > 1400 && g.L < 1600, g.acc);
+    assert.deepEqual(g.f.map((x) => x.n).join(""), "V1V2V3V4V5V6V7V8V9", g.acc);
+    for (let i = 1; i < 9; i++) assert.ok(g.f[i].s > g.f[i - 1].e, g.acc);
+    // 515F / 806R は V4 を、341F / 785R は V3 と V4 をはさむ
+    const [a, b] = ["515F / 806R", "341F / 785R"].map((n) => MT.findPrimer(g, P(n))), v3 = g.f[2], v4 = g.f[3];
+    assert.deepEqual([a.ins, a.mf + a.mr], [253, 0], g.acc);
+    assert.ok(a.s + a.lf <= v4.s && a.e - a.lr >= v4.e && b.s + b.lf <= v3.s && b.e - b.lr >= v4.e, g.acc);
+  }
+});
+
+test("16S の primer の位置は、大腸菌では名前の番号と合う", () => {
+  const at = (acc, n) => { const h = MT.findPrimer(G(acc), P(n)); return h && [h.s, h.e, h.mf, h.mr]; };
+  assert.deepEqual(["515F / 806R", "341F / 785R", "515F / 926R", "27F / 338R", "799F / 1193R", "27F / 1492R"].map((n) => at("NR_102804", n)),
+    [[515, 806, 0, 0], [341, 805, 0, 0], [515, 926, 0, 0], [8, 356, 0, 0], [781, 1194, 0, 0], [8, 1513, 0, 0]]);
+  const cp = MT.PROK.at(-1);
+  assert.ok(cp.cp && MT.isTarget(cp, P("515F / 806R")) && !MT.isTarget(G("NR_102804"), P("V16S-U")) && !MT.isTarget(G("NC_002333"), P("515F / 806R")));
+  assert.equal(MT.findPrimer(cp, P("799F / 1193R")).mf, 4); // 葉緑体を避ける primer
+  assert.equal(at("NR_102913", "27F / 1492R"), null); // 古細菌には 27F が合わない
+});
+
+test("16S の record の読み取り: 逆向き・一部だけ・16S のない record", () => {
+  const e = MT.PROK[0], rc = (s) => [...s].reverse().map((c) => ({ A: "T", C: "G", G: "C", T: "A" })[c]).join("");
+  const rec = (rows, seq, extra, lin = "Bacteria; Testota.") => MT.parseGenBank(gb(rows, seq, extra).replace("Eukaryota; Fungi.", lin));
+  const full = ["rRNA", "1..1542", '/product="16S ribosomal RNA"'];
+  assert.deepEqual(rec([full], e.seq).f, e.f);
+  const g = rec([["rRNA", "complement(11..1552)", '/product="16S ribosomal RNA"'], ["rRNA", "1..9", '/product="5S ribosomal RNA"']], "ACGTACGTAC" + rc(e.seq) + "GGGTT");
+  assert.ok(g.crop && g.L === 1542 && g.seq === e.seq);
+  assert.deepEqual(g.f, e.f);
+  // V3 の途中から V5 の途中まで
+  const p = rec([["rRNA", "<1..>391", '/product="16S ribosomal RNA"']], e.seq.slice(459, 850));
+  assert.deepEqual(p.f.map((x) => [x.n, x.s, x.e, !!x.p]), [["V3", 1, 38, true], ["V4", 117, 223, false], ["V5", 363, 391, true]]);
+  assert.ok(p.p && !p.crop);
+  assert.throws(() => rec([["CDS", "1..90", '/gene="recA"']], e.seq), /16S rRNA の注釈がありません/);
+  const cp = '\n                     /organelle="plastid:chloroplast"';
+  assert.ok(rec([full], e.seq, cp, "Eukaryota; Viridiplantae.").cp);
+  assert.equal(rec([full], e.seq, '\n                     /organelle="mitochondrion"', "Eukaryota; Metazoa.").locus, undefined);
+});
+
+test("16S の図・説明文・クレジット", () => {
+  const g = MT.PROK[0], cp = MT.PROK.at(-1), o = { view: "map", hi: ["V4"], primers: [MT.findPrimer(g, P("515F / 806R"))] };
+  const { svg } = MT.draw(g, o);
+  assert.ok(svg.includes(">V9<") && svg.includes("515F / 806R  253 bp") && svg.includes("16S rRNA gene (1,542 bp)") && svg.includes("excluding primers"));
+  assert.ok(MT.draw(cp, {}).svg.includes("chloroplast 16S rRNA gene"));
+  assert.ok(svg.includes('<tspan font-style="italic">Escherichia coli</tspan> str. K-12') && svg.includes('fill="#d1480a"') && !svg.includes("fill-opacity"));
+  // 点線は、下の段の primer の名前を横切らない
+  for (const x of MT.PROK) for (const scale of [0.85, 1, 1.2]) for (const skip of ["", "27F / 338R", "515F / 926R", "341F / 785R"]) {
+    const ps = MT.PRIMERS.filter((p) => MT.isTarget(x, p) && p.n !== skip).map((p) => MT.findPrimer(x, p)).filter(Boolean).slice(-4), s = MT.draw(x, { ...o, scale, primers: ps }).svg;
+    const lines = [...s.matchAll(/M([\d.]+) ([\d.]+)V[\d.]+M([\d.]+) [\d.]+V[\d.]+" stroke="#16211f" stroke-width="2" stroke-dasharray/g)].flatMap((m) => [[+m[1], +m[2]], [+m[3], +m[2]]]);
+    assert.equal(lines.length, ps.length * 2);
+    for (const m of s.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"[^>]*font-weight="700">([^<]* \/ [^<]*)</g)) for (const [lx, ly] of lines)
+      assert.ok(ly >= +m[2] - m[3] * 0.8 || Math.abs(lx - m[1]) >= MT.measure(m[4], +m[3], 1) / 2 - 1, `${x.acc} ${scale} ${skip} ${m[4]}`);
+  }
+  assert.match(MT.caption(g, o, "ja"), /の 16S rRNA 遺伝子（1,542 bp）の可変領域の位置。V4（107 bp）を色で示す。.*515F \/ 806R が 253 bp.*Chakravorty et al\. \(2007\) による。$/);
+  assert.match(MT.caption(cp, o, "en"), /^Variable regions of the Arabidopsis thaliana chloroplast 16S rRNA gene \(1,491 bp\)\. V4 \(107 bp\) is highlighted\..*Escherichia coli/);
+  assert.match(MT.creditText(g, [P("27F / 1492R")], "en"), /Chakravorty et al\. 2007, https.*27F \/ 1492R \(Lane 1991; Frank et al\. 2008, https/);
+  assert.ok(!MT.creditText(G("NC_002333"), [], "ja").includes("Chakravorty"));
+  for (const x of MT.PROK) for (const l of ["ja", "en"]) for (const hi of [[], ["V3", "V4"], x.f.map((f) => f.n)]) for (const shape of ["wide", "square"]) {
+    const q = { view: "map", hi, shape, scale: 1.2, primers: MT.PRIMERS.filter((p) => MT.isTarget(x, p)).map((p) => MT.findPrimer(x, p)).filter(Boolean).slice(0, 4) };
+    assert.ok(!/undefined|NaN|  /.test(MT.caption(x, q, l)) && !/undefined|NaN/.test(MT.draw(x, q).svg), x.acc);
   }
 });

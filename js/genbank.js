@@ -1,6 +1,7 @@
 // GenBank 形式の record から、図に使う遺伝子の位置と配列を取り出す。
 // 核の rDNA の record(locus が "rdna")は直線の配列として扱い、反復単位 1 つ分だけを使う。
 // 葉緑体の record(locus が "cp")は長いので、配列はマーカー領域とその前後だけを win に残す。マーカー領域には m を付ける。
+// 細菌・古細菌と葉緑体の 16S rRNA の record(locus が "16s")は、16S の部分だけを使い、可変領域 V1〜V9 を f に入れる。
 {
   const MT = (globalThis.MT ??= {});
   const ROMAN = { i: 1, ii: 2, iii: 3, 1: 1, 2: 2, 3: 3 };
@@ -154,6 +155,57 @@
     return { ...out, seq: undefined, f: f.map(({ x, ...y }) => y).sort((a, b) => a.s - b.s) };
   }
 
+  // 可変領域の範囲。大腸菌の 16S rRNA(NR_102804、1,542 bp)での位置。Chakravorty et al. 2007
+  const VR = [[69, 99], [137, 242], [433, 497], [576, 682], [822, 879], [986, 1043], [1117, 1173], [1243, 1294], [1435, 1465]];
+  // 2 本の配列を並べ、a の各塩基が b の何番目に当たるかを返す(1 から数える。なければ 0)。両端のあまりは減点しない
+  function align(a, b) {
+    const n = a.length, m = b.length, w = m + 1, from = new Uint8Array((n + 1) * w), at = new Int32Array(n + 1);
+    const S = new Int32Array(w), down = new Int32Array(w).fill(-1e6);
+    let best = [-1, 0, 0];
+    for (let i = 1; i <= n; i++) {
+      let diag = 0, right = -1e6;
+      for (let j = 1; j <= m; j++) {
+        let t = 0;
+        if (S[j] - 5 >= down[j] - 1) down[j] = S[j] - 5; else { down[j] -= 1; t |= 4; }
+        if (S[j - 1] - 5 >= right - 1) right = S[j - 1] - 5; else { right -= 1; t |= 8; }
+        let v = diag + (a[i - 1] === b[j - 1] ? 2 : -2);
+        if (down[j] > v) { v = down[j]; t |= 1; }
+        if (right > v) { v = right; t = (t & 12) | 2; }
+        diag = S[j];
+        S[j] = v;
+        from[i * w + j] = t;
+        if ((i === n || j === m) && v > best[0]) best = [v, i, j];
+      }
+    }
+    let [, i, j] = best, gap = 0;
+    while (i && j) {
+      const t = from[i * w + j];
+      gap ||= t & 3;
+      if (!gap) at[i--] = j--;
+      else if (gap === 1) { if (!(t & 4)) gap = 0; i--; }
+      else { if (!(t & 8)) gap = 0; j--; }
+    }
+    return at;
+  }
+  MT.align = align;
+
+  // x は record の中の 16S rRNA { s, e, d, p }
+  function ssu(x, seq, L, plastid) {
+    let q = seq.slice(x.s - 1, x.e);
+    if (x.d < 0) q = [...q].reverse().map((c) => COMP[c] || c).join("");
+    const ref = MT.PROK?.[0].seq || q, at = align(ref, q), f = []; // 内蔵の 1 番目が大腸菌。データを作るときだけは自分自身と並べる
+    const first = at.findIndex((v) => v > 0), last = at.findLastIndex((v) => v > 0);
+    if (first > 0) VR.forEach(([a, b], n) => {
+      if (b < first || a > last) return;
+      let i = Math.max(a, first), j = Math.min(b, last);
+      while (!at[i]) i--;
+      while (!at[j]) j++;
+      const s = at[i] + (i < a ? 1 : 0), e = at[j] - (j > b ? 1 : 0), p = a < first || b > last;
+      if (e - s + 1 >= (p ? 10 : 1)) f.push({ n: `V${n + 1}`, k: "variable", s, e, d: 1, ...(p ? { p: 1 } : {}) });
+    });
+    return { locus: "16s", L: q.length, seq: q, circular: false, f, ...(x.p ? { p: 1 } : {}), ...(plastid ? { cp: 1 } : {}), ...(q.length < L ? { crop: 1 } : {}) };
+  }
+
   function parseGenBank(text) {
     const locus = text.match(/^LOCUS\s+\S+\s+(\d+) bp(.*)$/m);
     if (!locus) throw new Error(MT.t("GenBank 形式として読めません。"));
@@ -162,7 +214,8 @@
     const org = text.match(/^  ORGANISM\s+(.+)\n((?: {12}.*\n)*)/m) || [, "", ""];
     const seq = ((text.split(/^ORIGIN.*$/m)[1] || "").split("//")[0].match(/[a-z]+/gi) || []).join("").toUpperCase();
     const table = (text.split(/^FEATURES.*$/m)[1] || "").split(/^(?:ORIGIN|CONTIG)/m)[0];
-    const feats = [], raw = [], mito = /organelle="mitochondrion/.test(table), cp = !mito && /organelle="plastid/.test(table);
+    const lin = org[2].replace(/\s+/g, " ").replace(/\.\s*$/, "").split(";").map((x) => x.trim()).filter(Boolean);
+    const feats = [], raw = [], small = [], mito = /organelle="mitochondrion/.test(table), cp = !mito && /organelle="plastid/.test(table), prok = !mito && !cp && /^(Bacteria|Archaea)$/.test(lin[0]);
     for (const block of table.split(/\n(?= {5}\S)/)) {
       const head = block.match(/^\s*(\S+)\s+([\s\S]+)$/);
       if (!head || !/^(CDS|rRNA|tRNA|D-loop|misc_feature|misc_RNA|intron)$/.test(head[1])) continue;
@@ -171,6 +224,11 @@
         const hit = quals.find((x) => x.startsWith(`/${k}=`));
         return hit ? hit.slice(k.length + 2).replace(/\s*\n\s*/g, " ").replace(/^"|"\s*$/g, "").trim() : "";
       };
+      if ((prok || (cp && L <= 10000)) && /^(rRNA|misc_feature|misc_RNA)$/.test(head[1])) { // 16S rRNA の record か
+        const t = q("product") || q("note") || q("gene"), at = (loc.match(/\d+/g) || []).map(Number);
+        if (/\b16S|small subunit ribosomal/i.test(t) && !/contains|precursor|spacer|\b(5|23)S/i.test(t) && at.length) small.push({ s: Math.min(...at), e: Math.max(...at), d: /complement/.test(loc) ? -1 : 1, p: /[<>]/.test(loc) });
+      }
+      if (prok) continue;
       if (!mito && !cp && /^(rRNA|misc_feature|misc_RNA|intron)$/.test(head[1])) {
         const t = q("product") || q("note") || q("gene"), name = rdnaName(t), at = (loc.match(/\d+/g) || []).map(Number);
         if (name && at.length) raw.push({ n: name, s: Math.min(...at), e: Math.max(...at), d: /complement/.test(loc) ? -1 : 1, p: /[<>]/.test(loc), t });
@@ -199,6 +257,7 @@
       }
       for (const p of merged) feats.push({ n, k, s: p.s, e: p.e, d, ...(cp && merged.length > 1 ? { x: 1 } : {}) });
     }
+    if (prok && !small.length) throw new Error(MT.t("この record には 16S rRNA の注釈がありません。"));
     // 同じ場所の重複と、control region の中にある細かい注釈を除く
     const len = (x) => MT.span(x.s, x.e, L);
     const f = feats.filter((x, i) => !feats.some((y, j) => {
@@ -209,8 +268,8 @@
     return {
       acc: field(/^VERSION\s+(\S+)/m) || field(/^ACCESSION\s+(\S+)/m),
       sp: org[1].trim(),
-      lin: org[2].replace(/\s+/g, " ").replace(/\.\s*$/, "").split(";").map((x) => x.trim()).filter(Boolean),
-      L, circular: /circular/.test(locus[2]), mito, f, seq, ...(cp ? plastid(f, seq, L) : mito ? null : rdna(raw, seq, L)),
+      lin,
+      L, circular: /circular/.test(locus[2]), mito, f, seq, ...(small.length ? ssu(small.reduce((a, b) => (b.e - b.s > a.e - a.s ? b : a)), seq, L, cp) : cp ? plastid(f, seq, L) : mito ? null : rdna(raw, seq, L)),
     };
   }
 
@@ -225,7 +284,8 @@
   MT.parseGenBank = parseGenBank;
 
   // NCBI から accession で取り出す。先に長さを確かめ、核ゲノムなどの大きな record は読まない(葉緑体には 200 kb を超えるものがある)
-  MT.fetchRecord = async (acc) => {
+  // range を渡すと、その範囲だけを取り出す
+  MT.fetchRecord = async (acc, range) => {
     const base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/";
     const id = encodeURIComponent(acc);
     const get = async (u) => {
@@ -240,8 +300,9 @@
     const sum = await (await get(`esummary.fcgi?db=nuccore&retmode=json&id=${id}`)).json();
     const uid = sum.result?.uids?.[0], doc = uid && sum.result[uid];
     if (!doc || doc.error || !doc.slen) throw new Error(MT.t("この accession は NCBI で見つかりませんでした。"));
-    if (doc.slen > 250000) throw new Error(MT.t("長さが {0} bp の record です。ミトコンドリアゲノム・葉緑体ゲノム・核 rDNA の accession を入れてください。", doc.slen.toLocaleString("en-US")));
-    const g = parseGenBank(await (await get(`efetch.fcgi?db=nuccore&rettype=gbwithparts&retmode=text&id=${id}`)).text());
+    if (doc.slen > 250000) throw new Error(MT.t("長さが {0} bp の record です。ミトコンドリアゲノム・葉緑体ゲノム・核 rDNA・16S rRNA の accession を入れてください。", doc.slen.toLocaleString("en-US")));
+    const g = parseGenBank(await (await get(`efetch.fcgi?db=nuccore&rettype=gbwithparts&retmode=text&id=${id}${range ? `&seq_start=${range[0]}&seq_stop=${range[1]}` : ""}`)).text());
+    if (range) g.acc += `:${range.join("-")}`;
     if (!g.f.length) throw new Error(MT.t("この record には遺伝子の注釈がありません。"));
     return g;
   };

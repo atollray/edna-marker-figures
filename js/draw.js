@@ -12,7 +12,7 @@
   // 領域の色。環でも操作画面でも同じ色を使う
   const RDNA = { "18S rRNA": "#d1480a", "5.8S rRNA": "#b8568f", "28S rRNA": "#1f6fb2", ITS1: "#0f9471", ITS2: "#0f9471", "5' ETS": "#5d6870", "3' ETS": "#5d6870" };
   const CP = { "trnL intron": "#d1480a", rbcL: "#1f6fb2", matK: "#b8568f", "trnH–psbA": "#0f9471" };
-  MT.color = (n) => RDNA[n] || CP[n] || (/rRNA/.test(n) ? "#d1480a" : /^CO/.test(n) ? "#1f6fb2" : /^ND/.test(n) ? "#6fb3dd" : /^ATP/.test(n) ? "#0f9471" : /^Cytb/.test(n) ? "#b8568f" : /^Control/.test(n) ? "#5d6870" : "#8a7a52");
+  MT.color = (n) => (/^V\d$/.test(n) ? "#d1480a" : "") || RDNA[n] || CP[n] || (/rRNA/.test(n) ? "#d1480a" : /^CO/.test(n) ? "#1f6fb2" : /^ND/.test(n) ? "#6fb3dd" : /^ATP/.test(n) ? "#0f9471" : /^Cytb/.test(n) ? "#b8568f" : /^Control/.test(n) ? "#5d6870" : "#8a7a52");
   const textColor = (n) => (/^ND/.test(n) ? "#2476a3" : MT.color(n)); // 明るい青は文字だけ濃くする
   const onColor = (n) => (/^ND/.test(n) ? INK : "#ffffff");
 
@@ -164,9 +164,11 @@
     }
     return { svg: s + names, X, k };
   }
-  const title = (g, W, y, z) => {
+  const title = (g, W, y, z, sub = "nuclear rDNA") => {
     const size = Math.min(z, (z * (W - 120)) / MT.measure(g.sp, z));
-    return text(W / 2, y, g.sp, { z: size, i: 1 }) + text(W / 2, y + z * 1.05, "nuclear rDNA", { z: z * 0.65, fill: MUTED });
+    // 16S では、株名を斜体にしない(Candidatus はその語だけを斜体にする)
+    const name = g.locus !== "16s" ? text(W / 2, y, g.sp, { z: size, i: 1 }) : text(W / 2, y, g.sp, { z: size }).replace(/>(Candidatus|\S+ [^\s<]+)/, '><tspan font-style="italic">$1</tspan>');
+    return name + text(W / 2, y + z * 1.05, sub, { z: z * 0.65, fill: MUTED });
   };
   function linear(g, o, W, H) {
     const z = 30 * o.scale, h = 110, x0 = 90, x1 = W - 90, y = H / 2 - h / 2 + 10, { svg, k } = strip(g, o, { x0, x1, y, h, z, W });
@@ -174,24 +176,12 @@
     return svg + title(g, W, H / 2 - 270, 44) + `<path d="M40 ${by}H${f1(40 + bar)}M40 ${by - 8}V${by + 8}M${f1(40 + bar)} ${by - 8}V${by + 8}" stroke="${INK}" stroke-width="3"/>` + text(40, by - 18, `${num(unitLen)} bp`, { z: 24, a: "start" });
   }
 
-  function zoom(g, o, cl, W, H) {
-    const L = g.L, line = g.locus === "rdna", cp = g.locus === "cp", z = 30 * o.scale, word = WORD, dist = (a, b) => MT.dist(a, b, L);
-    if (!cl) return text(W / 2, H / 2, o.hi.length ? `${o.hi.join(", ")} ${word.none}` : word.pick, { z: 40 });
-    if (cl.wide) return text(W / 2, H / 2, word.wide, { z: 40 });
-    let pad = Math.max(110, cl.len * 0.12), lo = ((cl.s - pad - 1 + L) % L) + 1, span = cl.len + 2 * pad;
-    if (line) { // 直線なので、配列の端で止める。領域からはみ出す primer も入れる
-      const a = Math.min(cl.s - pad, ...o.primers.map((p) => p.s - 30)), b = Math.max(cl.s + cl.len - 1 + pad, ...o.primers.map((p) => p.e + 30));
-      lo = Math.max(1, Math.round(a));
-      span = Math.min(L, Math.round(b)) - lo + 1;
-      pad = cl.s - lo;
-    }
-    const x0 = 100, x1 = 1500, k = (x1 - x0) / span;
-
-    // primer を、名前が重ならないように段に分ける
+  // primer を、名前が重ならないように段に分ける。at は primer の左端の x を返す(図に入らなければ null)
+  function primerRows(primers, at, { k, L, W, z }) {
     const rows = [];
-    for (const p of o.primers) {
-      const u = x0 + dist(lo, p.s) * k, v = u + MT.span(p.s, p.e, L) * k;
-      if (dist(lo, p.s) + MT.span(p.s, p.e, L) > span) continue;
+    for (const p of primers) {
+      const u = at(p), v = u + MT.span(p.s, p.e, L) * k;
+      if (u === null) continue;
       const size = z * 1.05, label = `${p.n}  ${num(p.ins)} bp`, half = MT.measure(label, size, 1) / 2;
       const mid = Math.max(half + 14, Math.min(W - half - 14, (u + v) / 2));
       const it = { p, u, v, mid, label, size, half, a: Math.min(u, mid - half) - 14, b: Math.max(v, mid + half) + 14 };
@@ -209,6 +199,67 @@
         if (m !== undefined) { it.mid = m; break; }
       }
     }));
+    return rows;
+  }
+  // primer の三角と線。帯の上端は ty、高さは th。light なら、挟まれた部分の帯を明るくする
+  function primerMarks(rows, { k, ty, th, step, light = 1 }) {
+    let s = "", names = "";
+    rows.forEach((row, r) => {
+      const y = ty - 26 - (rows.length - 1 - r) * step;
+      for (const { p, u, v, mid, label, size } of row) {
+        const a = (p.d > 0 ? p.lf : p.lr) * k, b = (p.d > 0 ? p.lr : p.lf) * k;
+        if (light) s += `<rect x="${f1(u)}" y="${ty}" width="${f1(v - u)}" height="${th}" fill="#ffffff" fill-opacity="0.26"/>`;
+        s += `<path d="M${f1(u)} ${y}V${ty}M${f1(v)} ${y}V${ty}" stroke="${INK}" stroke-width="2" stroke-dasharray="4 6"/><path d="M${f1(u + a)} ${y}H${f1(v - b)}" stroke="${INK}" stroke-width="5"/>`;
+        s += `<polygon points="${f1(u)} ${y - 12} ${f1(u + a)} ${y} ${f1(u)} ${y + 12}" fill="${INK}"/><polygon points="${f1(v)} ${y - 12} ${f1(v - b)} ${y} ${f1(v)} ${y + 12}" fill="${INK}"/>`;
+        names += text(mid, y - 20, label, { z: size, b: 1 });
+      }
+    });
+    return [s, names];
+  }
+
+  // 16S rRNA の全長。可変領域 V1〜V9 を帯の上に色で示し、primer も同じ図に重ねる
+  function map16(g, o, W, H) {
+    const wide = W > 1400, z = (wide ? 30 : 26) * o.scale, x0 = 80, x1 = W - 80, L = g.L, k = (x1 - x0) / L, X = (b) => x0 + (b - 1) * k, any = o.hi.length > 0;
+    // primer の順をすべて試し(4 組まで)、上の段から下りる点線が名前を横切らず、段の少ないものを使う
+    const orders = (xs) => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
+    const cost = (rs) => rs.length + 100 * rs.flatMap((row, r) => row.flatMap((it) => rs.slice(0, r).flat().flatMap((q) => [q.u, q.v]).filter((x2) => Math.abs(x2 - it.mid) < it.half + 4))).length;
+    const lay = (size) => orders([...o.primers].sort((a, b) => b.ins - a.ins)).map((ps) => primerRows(ps, (p) => X(p.s), { k, L, W, z: size })).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    // どの順でも横切るときは、primer の文字を少し小さくする
+    const tries = [z, z * 0.9, z * 0.8], rows = lay(tries.find((size) => cost(lay(size)) < 100) || z), step = z * 2.3, th = 100, ty = Math.max(H / 2 - th / 2, 165 + rows.length * step + 30);
+    let s = `<rect x="${x0}" y="${ty}" width="${x1 - x0}" height="${th}" fill="${TRNA}"/>` + text(x0 - 14, ty + th / 2 + 10, "5'", { z: 28, a: "end", fill: MUTED }) + text(x1 + 14, ty + th / 2 + 10, "3'", { z: 28, a: "start", fill: MUTED });
+    const items = [];
+    for (const f of g.f) {
+      const on = o.hi.includes(f.n), u = X(f.s), v = X(f.e + 1), size = on ? z * 1.3 : z, bp = f.p ? "partial" : `${num(f.e - f.s + 1)} bp`;
+      s += `<rect x="${f1(u)}" y="${ty}" width="${f1(v - u)}" height="${th}" fill="${!any || on ? MT.color(f.n) : "#b4bec5"}"${o.live ? ` data-n="${f.n}"` : ""}/>`;
+      items.push({ f, on, size, bp, x: (u + v) / 2, w: Math.max(MT.measure(f.n, size, on), MT.measure(bp, z * 0.75)) });
+    }
+    spread(items, 14, W - 14, 10);
+    let names = "";
+    for (const { f, on, size, bp, x, m } of items) {
+      const t = `<path d="M${f1(x)} ${ty + th + 5}L${f1(m)} ${ty + th + 28}" stroke="${on || !any ? MT.color(f.n) : LINE}" stroke-width="${on ? 3 : 2}"/>`
+        + text(m, ty + th + 34 + z * 1.05, f.n, { z: size, b: on, fill: on ? MT.color(f.n) : any ? MUTED : INK }) + text(m, ty + th + 34 + z * 2, bp, { z: z * 0.75, fill: MUTED });
+      names += o.live ? `<g data-n="${f.n}">${t}</g>` : t;
+    }
+    const [marks, labels] = primerMarks(rows, { k, ty, th, step, light: 0 }), noted = rows.length && o.note, by = H - (noted ? 74 : 34), bar = 200 * k; // 縮尺
+    return s + marks + names + labels + title(g, W, 70, 44, `${g.cp ? "chloroplast " : ""}16S rRNA gene${g.p ? ", partial" : ""} (${num(L)} bp)`)
+      + `<path d="M24 ${by}H${f1(24 + bar)}M24 ${by - 8}V${by + 8}M${f1(24 + bar)} ${by - 8}V${by + 8}" stroke="${INK}" stroke-width="3"/>` + text(24, by - 18, "200 bp", { z: 24, a: "start" })
+      + (noted ? text(24, H - 18, WORD.len, { z: 20, a: "start", fill: MUTED }) : "");
+  }
+
+  function zoom(g, o, cl, W, H) {
+    const L = g.L, line = g.locus === "rdna", cp = g.locus === "cp", z = 30 * o.scale, word = WORD, dist = (a, b) => MT.dist(a, b, L);
+    if (!cl) return text(W / 2, H / 2, o.hi.length ? `${o.hi.join(", ")} ${word.none}` : word.pick, { z: 40 });
+    if (cl.wide) return text(W / 2, H / 2, word.wide, { z: 40 });
+    let pad = Math.max(110, cl.len * 0.12), lo = ((cl.s - pad - 1 + L) % L) + 1, span = cl.len + 2 * pad;
+    if (line) { // 直線なので、配列の端で止める。領域からはみ出す primer も入れる
+      const a = Math.min(cl.s - pad, ...o.primers.map((p) => p.s - 30)), b = Math.max(cl.s + cl.len - 1 + pad, ...o.primers.map((p) => p.e + 30));
+      lo = Math.max(1, Math.round(a));
+      span = Math.min(L, Math.round(b)) - lo + 1;
+      pad = cl.s - lo;
+    }
+    const x0 = 100, x1 = 1500, k = (x1 - x0) / span;
+
+    const rows = primerRows(o.primers, (p) => (dist(lo, p.s) + MT.span(p.s, p.e, L) > span ? null : x0 + dist(lo, p.s) * k), { k, L, W, z });
     const step = z * 2.3, ty = Math.max(230, 34 + rows.length * step + 14), th = 64;
     const c = [W / 2, 655], R = 188, w = 38, h = (cl.len / L) * Math.PI, up = -Math.PI / 2;
     const gx0 = x0 + pad * k, gx1 = gx0 + cl.len * k;
@@ -237,16 +288,9 @@
     }
     spread(under, 14, W - 14, 22); // 狭い領域の名前は、下に並べて線でつなぐ
     for (const { x, m, y } of under) names += `<path d="M${f1(x)} ${ty + th + 3}L${f1(m)} ${ty + th + 24}" stroke="${MT.color(y.n)}" stroke-width="3"/>` + text(m, ty + th + 28 + z * 0.8, y.n, { z: z * 0.95, b: 1, fill: MT.color(y.n) });
-    rows.forEach((row, r) => {
-      const y = ty - 26 - (rows.length - 1 - r) * step;
-      for (const { p, u, v, mid, label, size } of row) {
-        const a = (p.d > 0 ? p.lf : p.lr) * k, b = (p.d > 0 ? p.lr : p.lf) * k;
-        s += `<rect x="${f1(u)}" y="${ty}" width="${f1(v - u)}" height="${th}" fill="#ffffff" fill-opacity="0.26"/>`;
-        s += `<path d="M${f1(u)} ${y}V${ty}M${f1(v)} ${y}V${ty}" stroke="${INK}" stroke-width="2" stroke-dasharray="4 6"/><path d="M${f1(u + a)} ${y}H${f1(v - b)}" stroke="${INK}" stroke-width="5"/>`;
-        s += `<polygon points="${f1(u)} ${y - 12} ${f1(u + a)} ${y} ${f1(u)} ${y + 12}" fill="${INK}"/><polygon points="${f1(v)} ${y - 12} ${f1(v - b)} ${y} ${f1(v)} ${y + 12}" fill="${INK}"/>`;
-        names += text(mid, y - 20, label, { z: size, b: 1 });
-      }
-    });
+    const [marks, labels] = primerMarks(rows, { k, ty, th, step });
+    s += marks;
+    names += labels;
     if (rows.length && o.note) names += text(24, H - 18, word.len, { z: 20, a: "start", fill: MUTED });
     if (line) return s + names + small.svg + title(g, W, 770, 34);
     return s + names + ring(g, o, { c, R, w, rot: cl.s + cl.len / 2, z: 25 * o.scale, zc: 28, few: 1, W, H });
@@ -255,8 +299,8 @@
   // o: view(ring|zoom) hi primers cluster shape(wide|square) scale trna note(bp の注記) bg(white|none) credit live
   MT.draw = (g, opt) => {
     const o = { view: "ring", hi: [], primers: [], shape: "wide", scale: 1, trna: true, note: true, bg: "white", credit: null, live: false, ...opt };
-    const square = o.view === "ring" && o.shape === "square", W = square ? 1200 : 1600, H = square ? 1200 : 900;
-    const body = o.view === "zoom" ? zoom(g, o, o.cluster, W, H) : g.locus === "rdna" ? linear(g, o, W, H)
+    const square = (o.view === "ring" || g.locus === "16s") && o.shape === "square", W = square ? 1200 : 1600, H = square ? 1200 : 900;
+    const body = g.locus === "16s" ? map16(g, o, W, H) : o.view === "zoom" ? zoom(g, o, o.cluster, W, H) : g.locus === "rdna" ? linear(g, o, W, H)
       : ring(g, o, { c: [W / 2, square ? 590 : 445], R: square ? 370 : 300, w: square ? 70 : 58, z: (square ? 34 : 30) * o.scale, zc: square ? 50 : 40, W, H });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="${FONT}">`
       + (o.bg === "white" ? `<rect width="${W}" height="${H}" fill="#ffffff"/>` : "") + body
