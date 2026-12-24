@@ -2,12 +2,13 @@
 {
   const $ = (id) => document.getElementById(id), T = MT.t;
   const paren = (s) => (MT.lang === "en" ? ` (${s})` : `（${s}）`);
-  const MAIN = { mt: ["12S rRNA", "16S rRNA", "COI", "Cytb", "Control region"], cp: ["trnL intron", "rbcL", "matK", "trnH–psbA"], rdna: ["18S rRNA", "ITS1", "5.8S rRNA", "ITS2", "28S rRNA"] };
-  const genomes = [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA], own = [];
+  const MAIN = { mt: ["12S rRNA", "16S rRNA", "COI", "Cytb", "Control region"], cp: ["trnL intron", "rbcL", "matK", "trnH–psbA"], rdna: ["18S rRNA", "ITS1", "5.8S rRNA", "ITS2", "28S rRNA"], "16s": ["V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9"] };
+  const genomes = [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA, ...MT.PROK], own = [];
   const st = { g: genomes[0], hi: ["12S rRNA"], view: "ring", primers: ["MiFish-U"], noPrimer: false, at: 0 };
   const locus = (g = st.g) => g.locus || "mt";
+  const single = () => locus() === "16s"; // 16S は短いので、全体図に primer も描く。拡大図はない
   // 別の DNA に切り替えたときのために、選んだものを覚えておく
-  const kept = { cp: { g: MT.CPDNA[0], hi: ["trnL intron"], primers: ["trnL g / h"], noPrimer: false }, rdna: { g: MT.RDNA[0], hi: ["18S rRNA"], primers: ["TAReuk454FWD1 / TAReukREV3"], noPrimer: false } };
+  const kept = { cp: { g: MT.CPDNA[0], hi: ["trnL intron"], primers: ["trnL g / h"], noPrimer: false }, rdna: { g: MT.RDNA[0], hi: ["18S rRNA"], primers: ["TAReuk454FWD1 / TAReukREV3"], noPrimer: false }, "16s": { g: MT.PROK[0], hi: ["V4"], primers: ["515F / 806R"], noPrimer: false } };
 
   // 文字の幅はブラウザで測る。種類は draw.js の書体に合わせる
   const pen = document.createElement("canvas").getContext("2d");
@@ -37,9 +38,9 @@
     return cache.get(key);
   };
   function usable(cl) {
-    if (!cl || cl.wide) return [];
+    if (!single() && (!cl || cl.wide)) return [];
     return [...MT.PRIMERS.filter((p) => MT.isTarget(st.g, p)), ...own.filter((p) => p.locus === st.g.locus)].map((p) => ({ p, h: find(p) }))
-      .filter(({ h }) => h && MT.inCluster(st.g, cl, h));
+      .filter(({ h }) => h && (single() || MT.inCluster(st.g, cl, h)));
   }
 
   const toggle = (n) => {
@@ -63,15 +64,15 @@
   }
 
   function current() {
-    const cls = MT.clusters(st.g, st.hi);
+    const cls = single() ? [] : MT.clusters(st.g, st.hi);
     st.at = Math.min(st.at, Math.max(0, cls.length - 1));
     const cl = cls[st.at], list = usable(cl);
     let shown = list.filter(({ p }) => st.primers.includes(p.n));
     if (!shown.length && list.length && !st.noPrimer) { st.primers = [list[0].p.n]; shown = [list[0]]; }
-    return { cls, cl, list, shown: st.view === "zoom" ? shown.slice(0, 4) : [] };
+    return { cls, cl, list, shown: st.view === "zoom" || single() ? shown.slice(0, 4) : [] };
   }
   const options = (now) => ({
-    view: st.view, hi: st.hi, cluster: now.cl, primers: now.shown.map(({ h }) => h), shape: $("shape").value,
+    view: single() ? "map" : st.view, hi: st.hi, cluster: now.cl, primers: now.shown.map(({ h }) => h), shape: $("shape").value,
     scale: +$("scale").value, trna: $("trna").checked, note: $("note").checked, bg: $("bg").value, credit: $("credit").checked ? MT.creditLine(st.g) : null,
   });
 
@@ -86,6 +87,12 @@
       if (g.flip) out.push(T("この record は逆向きに登録されているため、18S rRNA が左になるように描いています。"));
       return out.join(" ");
     }
+    if (single()) {
+      const part = g.f.filter((x) => x.p).map((x) => x.n);
+      if (part.length) out.push(T("この record では、{0} は一部だけです。", part.join(MT.lang === "ja" ? "、" : ", ")));
+      if (g.crop) out.push(T("この record のうち、16S rRNA の部分だけを使っています。"));
+      return out.join(" ");
+    }
     if (locus() === "cp") {
       if (g.byPrimer) out.push(T("この record には trnL (UAA) の注釈がないため、trnL intron の範囲を primer c・d の位置から求めています。"));
       if (!g.ir.length) out.push(T("この record には、長い逆向き反復（IR）が見つかりませんでした。"));
@@ -97,24 +104,24 @@
   }
 
   function draw() {
-    const now = current(), zoom = st.view === "zoom", rd = locus() === "rdna", { svg } = MT.draw(st.g, { ...options(now), live: true });
+    const now = current(), one = single(), zoom = st.view === "zoom" && !one, rd = locus() === "rdna", { svg } = MT.draw(st.g, { ...options(now), live: true });
     $("fig").innerHTML = svg;
     say("");
     say("", "citemsg");
     $("fig").className = $("bg").value;
     const pic = $("fig").firstChild;
     pic.setAttribute("role", "img");
-    pic.setAttribute("aria-label", (zoom ? T("{0} の拡大図", st.g.sp) : rd ? T("{0} の全体図", st.g.sp) : T("{0} の環状図", st.g.sp)) + (st.hi.length ? paren(T("{0} を強調", st.hi.join(", "))) : ""));
+    pic.setAttribute("aria-label", (zoom ? T("{0} の拡大図", st.g.sp) : rd || one ? T("{0} の全体図", st.g.sp) : T("{0} の環状図", st.g.sp)) + (st.hi.length ? paren(T("{0} を強調", st.hi.join(", "))) : ""));
     document.querySelectorAll("[data-chip]").forEach((b) => b.setAttribute("aria-pressed", st.hi.includes(b.dataset.chip)));
     document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === st.view));
     document.querySelectorAll("[data-locus]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.locus === locus()));
     document.querySelector("[data-view=ring]").textContent = rd ? T("全体図") : T("環状図");
-    $("trnabox").hidden = rd;
+    $("viewbox").hidden = one;
+    $("trnabox").hidden = rd || one;
     $("clear").hidden = !st.hi.length || zoom;
     $("shapebox").hidden = zoom;
-    $("notebox").hidden = !zoom;
-    $("primerbox").hidden = !zoom;
-    $("tip").textContent = !zoom ? T("図の遺伝子をクリックしても選べます。") : !st.hi.length ? T("拡大する領域を選んでください。") : now.cl?.wide ? T("選んだ範囲が広すぎるため拡大できません。領域を減らしてください。") : "";
+    $("notebox").hidden = $("primerbox").hidden = !zoom && !one;
+    $("tip").textContent = one ? T("図の可変領域をクリックしても選べます。") : !zoom ? T("図の遺伝子をクリックしても選べます。") : !st.hi.length ? T("拡大する領域を選んでください。") : now.cl?.wide ? T("選んだ範囲が広すぎるため拡大できません。領域を減らしてください。") : "";
     $("tip").hidden = !$("tip").textContent;
     $("warn").textContent = notes();
 
@@ -137,7 +144,7 @@
       } });
       return el("label", {}, c, el("span", {}, p.n, el("span", { textContent: p.ja ? T("対象：{0}、不一致 {1}・{2} 塩基", T(p.ja), h.mf, h.mr) : T("不一致 {0}・{1} 塩基", h.mf, h.mr) })));
     });
-    $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: st.hi.length ? T("この領域に合う内蔵の primer はありません。") : T("先に領域を選んでください。") })]));
+    $("primers").replaceChildren(...(rows.length ? rows : [el("p", { className: "hint", textContent: one || st.hi.length ? T("この領域に合う内蔵の primer はありません。") : T("先に領域を選んでください。") })]));
     const lang = $("citelang").value, cap = MT.caption(st.g, options(now), lang);
     $("cite").textContent = MT.creditText(st.g, now.shown.map(({ p }) => p), lang);
     $("cap").textContent = cap || T("拡大する領域を選ぶと、説明文ができます。");
@@ -163,7 +170,7 @@
 
   // 保存とコピー
   const output = () => MT.draw(st.g, options(current()));
-  const name = (ext) => `${[st.g.sp, st.g.acc, ...st.hi, st.view === "zoom" ? "zoom" : locus() === "rdna" ? "map" : "ring"].join("_").replace(/[^\w.-]+/g, "-").slice(0, 120)}.${ext}`;
+  const name = (ext) => `${[st.g.sp, st.g.acc, ...st.hi, single() ? "map" : st.view === "zoom" ? "zoom" : locus() === "rdna" ? "map" : "ring"].join("_").replace(/[^\w.-]+/g, "-").slice(0, 120)}.${ext}`;
   function save(blob, file) {
     const a = el("a", { href: URL.createObjectURL(blob), download: file });
     a.click();
@@ -230,10 +237,10 @@
     if (!h && locus() === "cp") return say(T("マーカー領域とその前後 1,000 bp の中に、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。"), "ownmsg");
     if (!h) return say(T("この種の配列では、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。"), "ownmsg");
     own.push(p);
-    // primer のある領域が選ばれていなければ、その領域を選ぶ
+    // primer のある領域が選ばれていなければ、その領域を選ぶ(16S では、いつも全長が見えている)
     const mid = h.s + h.ins / 2 + h.lf, inside = (c) => MT.dist(c.s, Math.round(mid), st.g.L) < c.len;
     let cls = MT.clusters(st.g, st.hi);
-    if (!cls.some(inside)) {
+    if (!single() && !cls.some(inside)) {
       const x = st.g.f.find((y) => MT.isRegion(st.g, y) && inside({ s: y.s, len: MT.span(y.s, y.e, st.g.L) }));
       if (x) { st.hi = [...st.hi, x.n]; cls = MT.clusters(st.g, st.hi); }
     }

@@ -1,13 +1,14 @@
-// 代表種の配列と注釈を NCBI から取り、js/data.js(ミトコンドリア)と js/data-cp.js(葉緑体)、js/data-rdna.js(核の rDNA)を作る。
+// 代表種の配列と注釈を NCBI から取り、js/data.js(ミトコンドリア)、js/data-cp.js(葉緑体)、js/data-rdna.js(核の rDNA)、js/data-16s.js(16S rRNA)を作る。
 //   node tools/build-data.mjs mt
 //   node tools/build-data.mjs cp
 //   node tools/build-data.mjs rdna
+//   node tools/build-data.mjs 16s
 import { writeFile } from "node:fs/promises";
 import "../js/i18n.js";
 import "../js/genbank.js";
 import "../js/primers.js";
 
-// accession、分類群、和名
+// accession、分類群、和名。長い record の一部だけを使うときは、範囲も書く
 const SETS = {
   mt: { file: "data.js", name: "GENOMES", from: "NCBI RefSeq", taxa: [
     ["NC_002333", "魚類", "ゼブラフィッシュ"], ["NC_002707", "魚類", "ニホンウナギ"], ["NC_001606", "魚類", "コイ"], ["NC_002734", "魚類", "アユ"],
@@ -25,13 +26,20 @@ const SETS = {
     ["AM981272", "ウニ", "ヨーロッパムラサキウニ"], ["EU276014", "クラゲ", "ミズクラゲ属"], ["MH468771", "菌類", "エノキタケ"], ["KM036282", "植物", "イネ"],
     ["LC814761", "珪藻", "スケレトネマ属"], ["JX402086", "渦鞭毛藻", "プロロケントルム属"], ["MK142298", "渦鞭毛藻", "褐虫藻"],
   ] },
+  // 1 番目の大腸菌は、可変領域の位置の基準にも使うので動かさない
+  "16s": { file: "data-16s.js", name: "PROK", from: "NCBI RefSeq", taxa: [
+    ["NR_102804", "細菌", "大腸菌"], ["NR_112116", "細菌", "枯草菌"], ["NR_074784", "細菌", "バクテロイデス属"], ["NR_074224", "細菌", "ペラギバクター属"],
+    ["NR_074309", "シアノバクテリア", "シネココッカス属"], ["NR_074314", "シアノバクテリア", "ミクロキスティス属"], ["NR_102913", "古細菌", "ニトロソプミルス属"],
+    ["NC_000932", "葉緑体（比較用）", "シロイヌナズナ", [101012, 102502]],
+  ] },
 };
 const set = SETS[process.argv[2]];
-if (!set) throw new Error("mt、cp、rdna のどれかを指定する");
+if (!set) throw new Error("mt、cp、rdna、16s のどれかを指定する");
 const day = new Date().toLocaleDateString("sv");
 const out = [];
-for (const [acc, group, ja] of set.taxa) {
-  const g = await MT.fetchRecord(acc);
+for (const [acc, group, ja, range] of set.taxa) {
+  const g = await MT.fetchRecord(acc, range);
+  if (set.name === "PROK") MT.PROK ??= [g];
   if (g.win ? !g.win.length : g.seq.length !== g.L) throw new Error(`${acc}: 配列の長さが合わない`);
   if ((g.locus || "mt") !== process.argv[2]) throw new Error(`${acc}: 種類が違う`);
   out.push({ group, ja, date: day, ...g });

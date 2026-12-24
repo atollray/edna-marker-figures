@@ -28,6 +28,12 @@
     { locus: "cp", n: "Diat_rbcL_708F / R3", f: ["AGGTGAAGTAAAAGGTTCWTACTTAAA", "AGGTGAAGTTAAAGGTTCWTAYTTAAA", "AGGTGAAACTAAAGGTTCWTACTTAAA"], r: ["CCTTCTAATTTACCWACWACTG", "CCTTCTAATTTACCWACAACAG"], target: ["Bacillariophyta"], ja: "珪藻類", ref: "Vasselon et al. 2017", url: "https://doi.org/10.1016/j.ecolind.2017.06.024" },
     { locus: "cp", n: "matK 3F_KIM / 1R_KIM", f: "CGTACAGTACTTTTGTGTTTACGAG", r: "ACCCAGTCCATCTGGAAATCTTGGTTC", target: ["Magnoliopsida"], ja: "被子植物", ref: "CBOL Plant Working Group 2009", url: "https://doi.org/10.1073/pnas.0905845106" },
     { locus: "cp", n: "psbA3'f / trnHf_05", f: "GTTATGCATGAACGTAATGCTC", r: "CGCGCATGGTGGATTCACAATCC", target: ["Streptophyta"], ja: "陸上植物", ref: "Sang et al. 1997", url: "https://doi.org/10.2307/2446155", also: { ref: "Tate & Simpson 2003", url: "" } },
+    { locus: "16s", n: "515F / 806R", f: "GTGYCAGCMGCCGCGGTAA", r: "GGACTACNVGGGTWTCTAAT", target: ["Bacteria", "Archaea"], ja: "細菌・古細菌", ref: "Parada et al. 2016", url: "https://doi.org/10.1111/1462-2920.13023", also: { ref: "Apprill et al. 2015", url: "https://doi.org/10.3354/ame01753" } },
+    { locus: "16s", n: "341F / 785R", f: "CCTACGGGNGGCWGCAG", r: "GACTACHVGGGTATCTAATCC", target: ["Bacteria"], ja: "細菌", ref: "Klindworth et al. 2013", url: "https://doi.org/10.1093/nar/gks808" },
+    { locus: "16s", n: "515F / 926R", f: "GTGYCAGCMGCCGCGGTAA", r: "CCGYCAATTYMTTTRAGTTT", target: ["Bacteria", "Archaea"], ja: "細菌・古細菌", ref: "Parada et al. 2016", url: "https://doi.org/10.1111/1462-2920.13023" },
+    { locus: "16s", n: "27F / 338R", f: "AGAGTTTGATCMTGGCTCAG", r: "TGCTGCCTCCCGTAGGAGT", target: ["Bacteria"], ja: "細菌", ref: "Fierer et al. 2008", url: "https://doi.org/10.1073/pnas.0807920105", also: { ref: "Lane 1991", url: "" } },
+    { locus: "16s", n: "799F / 1193R", f: "AACMGGATTAGATACCCKG", r: "ACGTCATCCCCACCTTCC", target: ["Bacteria"], ja: "細菌", ref: "Chelius & Triplett 2001", url: "https://doi.org/10.1007/s002480000087", also: { ref: "Bodenhausen et al. 2013", url: "https://doi.org/10.1371/journal.pone.0056329" } },
+    { locus: "16s", n: "27F / 1492R", f: "AGAGTTTGATCMTGGCTCAG", r: "TACGGYTACCTTGTTACGACTT", target: ["Bacteria"], ja: "細菌", ref: "Lane 1991", url: "", also: { ref: "Frank et al. 2008", url: "https://doi.org/10.1128/AEM.02272-07" } },
   ];
   const IUPAC = { A: "A", C: "C", G: "G", T: "T", U: "T", R: "AG", Y: "CT", S: "CG", W: "AT", K: "GT", M: "AC", B: "CGT", D: "AGT", H: "ACT", V: "ACG", N: "ACGT", I: "ACGT" };
   const COMP = { A: "T", C: "G", G: "C", T: "A", U: "A", R: "Y", Y: "R", S: "S", W: "W", K: "M", M: "K", B: "V", V: "B", D: "H", H: "D", N: "N", I: "N" };
@@ -48,8 +54,8 @@
 
   // 両方の向きを調べ、不一致の合計が最も少ない組を返す。無ければ null
   MT.findPrimer = (g, p, { maxmm = 5, max = 2000 } = {}) => {
-    // 調べる配列。rDNA は直線、葉緑体はマーカー領域の前後だけ
-    const L = g.L, exts = g.win || [[1, g.locus === "rdna" ? g.seq : g.seq + g.seq.slice(0, Math.min(L, max + 100))]];
+    // 調べる配列。rDNA と 16S は直線、葉緑体はマーカー領域の前後だけ
+    const L = g.L, exts = g.win || [[1, /^(rdna|16s)$/.test(g.locus) ? g.seq : g.seq + g.seq.slice(0, Math.min(L, max + 100))]];
     const fs = [].concat(p.f), rs0 = [].concat(p.r), lf = fs[0].length, lr = rs0[0].length;
     let best = null;
     for (const [from, ext] of exts) for (const d of [1, -1]) {
@@ -66,5 +72,6 @@
     }
     return best;
   };
-  MT.isTarget = (g, p) => g.locus === p.locus && p.target.some((t) => g.lin.includes(t));
+  // 細菌用の primer は葉緑体の 16S にも付くので、16S では対象の生物で絞らない
+  MT.isTarget = (g, p) => g.locus === p.locus && (g.locus === "16s" || p.target.some((t) => g.lin.includes(t)));
 }

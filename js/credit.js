@@ -11,9 +11,10 @@
       const refs = [p, p.also].filter(Boolean).map((r) => [r.ref, r.url].filter(Boolean).join(", ")).join("; ");
       return lang === "ja" ? `${p.n}（${refs}）` : `${p.n} (${refs})`;
     });
+    const vr = g.locus === "16s" ? (lang === "ja" ? "可変領域の範囲：Chakravorty et al. 2007, https://doi.org/10.1016/j.mimet.2007.02.005。" : " Variable regions: Chakravorty et al. 2007, https://doi.org/10.1016/j.mimet.2007.02.005.") : "";
     return lang === "ja"
-      ? `図は ${MT.TOOL}（${MT.SITE}）で作成。配列と注釈：${g.sp}, ${db(g.acc)} ${g.acc}（${g.date} 取得）。${cited.length ? `Primer：${cited.join("、")}。` : ""}`
-      : `Figure created with ${MT.TOOL} (${MT.SITE}). Sequence and annotation: ${g.sp}, ${db(g.acc)} ${g.acc} (retrieved ${g.date}).${cited.length ? ` Primers: ${cited.join("; ")}.` : ""}`;
+      ? `図は ${MT.TOOL}（${MT.SITE}）で作成。配列と注釈：${g.sp}, ${db(g.acc)} ${g.acc}（${g.date} 取得）。${vr}${cited.length ? `Primer：${cited.join("、")}。` : ""}`
+      : `Figure created with ${MT.TOOL} (${MT.SITE}). Sequence and annotation: ${g.sp}, ${db(g.acc)} ${g.acc} (retrieved ${g.date}).${vr}${cited.length ? ` Primers: ${cited.join("; ")}.` : ""}`;
   };
 
   // 図の説明文。o は draw.js に渡すものと同じ。拡大できないときは空文字を返す
@@ -53,7 +54,21 @@
     ? `黒い三角は primer の位置と向き、その間の線は primer に挟まれた部分を示す。primer を除いた長さは、${primers.map((p) => `${p.n} が ${num(p.ins)} bp`).join("、")}。primer の位置は配列の一致から計算した。`
     : `Black triangles show the position and direction of the primers, and the lines show the regions between them (length excluding primers: ${primers.map((p) => `${p.n}, ${num(p.ins)} bp`).join("; ")}). Primer positions were determined by sequence matching.`);
 
+  // 16S rRNA の説明文
+  function ssuCaption(g, o, ja) {
+    const out = [], hi = g.f.filter((x) => o.hi.includes(x.n)), full = `${num(g.L)} bp`, ref = /^NR_102804/.test(g.acc);
+    const len = (x) => { const t = x.p ? (ja ? "一部のみ" : "partial") : `${num(x.e - x.s + 1)} bp`; return ja ? `${x.n}（${t}）` : `${x.n} (${t})`; };
+    out.push(ja ? `${g.sp} の${g.cp ? "葉緑体の" : ""} 16S rRNA 遺伝子（${g.p ? "一部、" : ""}${full}）の可変領域の位置。` : `Variable regions of the ${g.sp} ${g.cp ? "chloroplast " : ""}16S rRNA gene (${g.p ? "partial, " : ""}${full}).`);
+    if (hi.length) out.push(ja ? `${hi.map(len).join("、")}を色で示す。${hi.length < g.f.length ? "濃い灰色はほかの可変領域、" : ""}薄い灰色は可変領域でない部分。` : `${and(hi.map(len))} ${hi.length > 1 ? "are" : "is"} highlighted. ${hi.length < g.f.length ? "Other variable regions are shown in dark gray and the rest of the gene in pale gray." : "The rest of the gene is shown in pale gray."}`);
+    else out.push(ja ? "色の付いた部分が可変領域で、灰色は可変領域でない部分。" : "Variable regions are colored and the rest of the gene is shown in gray.");
+    if (o.primers.length) out.push(primerText(o.primers, ja));
+    out.push(ref ? (ja ? "可変領域の範囲は Chakravorty et al. (2007) による。" : "Variable regions follow Chakravorty et al. (2007).")
+      : ja ? "可変領域の範囲は、大腸菌での位置（Chakravorty et al. 2007）を、配列を並べて当てはめた。" : "Variable regions were located by aligning the sequence with that of Escherichia coli (positions from Chakravorty et al. 2007).");
+    return out.join(ja ? "" : " ");
+  }
+
   MT.caption = (g, o, lang) => {
+    if (g.locus === "16s") return ssuCaption(g, o, lang === "ja");
     if (g.locus === "rdna") return rdnaCaption(g, o, lang === "ja");
     const ja = lang === "ja", size = `${num(g.L)} bp`, out = [];
     const cp = g.locus === "cp";
