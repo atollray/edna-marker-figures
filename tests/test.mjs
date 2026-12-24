@@ -6,11 +6,12 @@ import "../js/i18n.js";
 import "../js/genbank.js";
 import "../js/primers.js";
 import "../js/data.js";
+import "../js/data-cp.js";
 import "../js/data-rdna.js";
 import "../js/draw.js";
 import "../js/credit.js";
 
-const G = (acc) => [...MT.GENOMES, ...MT.RDNA].find((g) => g.acc.startsWith(acc));
+const G = (acc) => [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA].find((g) => g.acc.startsWith(acc));
 const P = (n) => MT.PRIMERS.find((p) => p.n === n);
 const F = (g, n) => g.f.filter((x) => x.n === n);
 
@@ -98,9 +99,9 @@ test("近い領域はまとめ、離れた領域は分ける", () => {
 });
 
 test("どの種・領域・設定でも図が描ける", () => {
-  for (const g of [...MT.GENOMES, ...MT.RDNA]) {
+  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA]) {
     const primers = MT.PRIMERS.filter((p) => p.locus === g.locus).map((p) => MT.findPrimer(g, p)).filter(Boolean);
-    for (const x of new Set(g.f.filter((y) => y.k !== "tRNA").map((y) => y.n))) for (const cluster of MT.clusters(g, [x])) for (const o of [{ view: "ring" }, { view: "ring", shape: "square", scale: 1.2 }, { view: "zoom", primers, cluster }]) {
+    for (const x of new Set(g.f.filter((y) => MT.isRegion(g, y)).map((y) => y.n))) for (const cluster of MT.clusters(g, [x])) for (const o of [{ view: "ring" }, { view: "ring", shape: "square", scale: 1.2 }, { view: "zoom", primers, cluster }]) {
       const { svg } = MT.draw(g, { hi: [x], credit: MT.creditLine(g), ...o });
       assert.ok(!/NaN|undefined|Infinity/.test(svg), `${g.acc} ${x} ${o.view}`);
       assert.ok(!/[\u3000-\u9fff]/.test(svg), "図の中の文字は英語だけ");
@@ -147,7 +148,7 @@ test("画面の文にはすべて英語がある", () => {
     const code = read(`js/${f}.js`).replace(/^\s*\/\/.*$|\s\/\/ .*$/gm, "");
     for (const m of code.matchAll(/"([^"\n]*)"/g)) if (JA.test(m[1])) used.add(m[1]);
   }
-  for (const g of [...MT.GENOMES, ...MT.RDNA]) used.add(g.group).add(g.ja);
+  for (const g of [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA]) used.add(g.group).add(g.ja);
   assert.ok(used.size > 90);
   const holes = (s) => (s.match(/\{\d\}/g) || []).sort().join();
   for (const s of used) {
@@ -271,4 +272,56 @@ test("NCBI への接続に失敗したら、1 度だけやり直す", async (t) 
   n = 0;
   globalThis.fetch = async () => { if (n++ === 0) throw new TypeError("Failed to fetch"); return { ok: true, status: 200, json: async () => ({ result: { uids: ["1"], 1: { slen: 300000 } } }) }; };
   await assert.rejects(MT.fetchRecord("XX000001"), /300,000/);
+});
+
+// ---- 葉緑体 ----
+test("葉緑体の record は、マーカー領域とその前後の配列を持つ", () => {
+  assert.equal(MT.CPDNA.length, 8);
+  for (const g of MT.CPDNA) {
+    assert.ok(g.locus === "cp" && g.circular && !g.seq, g.acc);
+    assert.equal(F(g, "rbcL").length, 1, g.acc);
+    for (const x of g.f.filter((y) => y.m)) assert.ok(g.win.some(([s, q]) => MT.dist(s, x.s, g.L) >= 999 && MT.dist(s, x.s, g.L) + MT.span(x.s, x.e, g.L) + 999 <= q.length), `${g.acc} ${x.n}`);
+  }
+  const m = (acc) => Object.fromEntries(G(acc).f.filter((y) => y.m).map((x) => [x.n, [x.s, x.e]]));
+  assert.deepEqual(m("NC_000932"), { "trnH–psbA": [77, 382], matK: [2056, 3570], "trnL intron": [46929, 47440], rbcL: [54958, 56397] });
+  // イネの trnH–psbA は起点をまたぐ
+  assert.deepEqual(m("NC_031333")["trnH–psbA"], [134044, 81]);
+  assert.ok(G("NC_036014").byPrimer && !G("NC_000932").byPrimer);
+  assert.deepEqual(Object.keys(m("NC_008588")), ["rbcL"]);
+});
+
+test("葉緑体の IR を配列から求める", () => {
+  const ir = (acc) => G(acc).ir.map((x) => [x.s, x.e]);
+  assert.deepEqual(ir("NC_000932"), [[84171, 110434], [128215, 154478]]);
+  assert.deepEqual(ir("NC_008588"), [[63675, 70586], [110458, 117369]]); // 注釈の位置と同じ
+  assert.deepEqual([ir("NC_010548"), ir("NC_001865")], [[], []]); // スギとクロレラにはない
+});
+
+test("葉緑体の primer", () => {
+  const at = (acc, n) => MT.findPrimer(G(acc), P(n));
+  for (const [acc, ins] of [["NC_000932", 48], ["NC_031333", 52], ["NC_036014", 125], ["NC_010548", 40]]) assert.equal(at(acc, "trnL g / h").ins, ins, acc);
+  const v = at("NC_008588", "Diat_rbcL_708F / R3"); // 混合した primer のうち、最も合うものを使う。全体で 312 bp
+  assert.deepEqual([v.ins + v.lf + v.lr, v.mf + v.mr], [312, 1]);
+  const h = at("NC_031333", "psbA3'f / trnHf_05");
+  assert.deepEqual([h.s, h.e, h.d], [133991, 156, -1]);
+  for (const g of MT.CPDNA) for (const p of MT.PRIMERS.filter((q) => MT.isTarget(g, q))) {
+    const q = MT.findPrimer(g, p), n = { "trnL g / h": "trnL intron", "trnL c / d": "trnL intron", "matK 3F_KIM / 1R_KIM": "matK", "psbA3'f / trnHf_05": "trnH–psbA" }[p.n] || "rbcL";
+    if (q) assert.ok(MT.inCluster(g, MT.clusters(g, [n])[0], q), `${g.acc} ${p.n}`);
+  }
+});
+
+test("葉緑体の名前・説明文・図", () => {
+  const g = G("NC_000932"), o = { view: "zoom", hi: ["trnL intron"], cluster: MT.clusters(g, ["trnL intron"])[0], primers: [MT.findPrimer(g, P("trnL g / h"))], trna: true };
+  assert.match(MT.caption(g, o, "en"), /^Location of trnL intron \(512 bp\) in the Arabidopsis thaliana chloroplast genome \(154,478 bp; bottom\).*trnL g \/ h, 48 bp/);
+  const ring = MT.draw(g, {}).svg;
+  assert.ok(ring.includes('<tspan font-style="italic">rbcL</tspan>') && ring.includes(">LSC<") && ring.includes(">SSC<") && !ring.includes("ndhB"));
+  assert.ok(!MT.draw(G("NC_010548"), {}).svg.includes(">LSC<"));
+  // イネでは、trnH と psbA の間に rps19 がある
+  const r = G("NC_031333"), z = { view: "zoom", hi: ["trnH–psbA"], cluster: MT.clusters(r, ["trnH–psbA"])[0], primers: [], trna: true };
+  assert.ok(MT.caption(r, z, "ja").includes("rps19 を含む") && !MT.draw(r, z).svg.includes("rps19") && !MT.caption(g, o, "ja").includes("trnH–psbA"));
+  assert.match(MT.creditText(g, [P("psbA3'f / trnHf_05")], "en"), /Sang et al\. 1997, https[^;]*; Tate & Simpson 2003\)/);
+  for (const x of MT.CPDNA) for (const l of ["ja", "en"]) for (const view of ["ring", "zoom"]) for (const n of x.f.filter((f) => f.m).map((f) => f.n)) for (const hi of [[n], []]) {
+    const s = MT.caption(x, { view, hi, cluster: MT.clusters(x, [n])[0], primers: [], trna: true }, l);
+    assert.ok(s && !/undefined|NaN|mitochond|ミトコンドリア|  /.test(s), `${x.acc} ${n} ${s}`);
+  }
 });

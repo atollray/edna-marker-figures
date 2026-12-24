@@ -1,16 +1,16 @@
 # edna-marker-figures
 
-環境DNA（eDNA）の発表などで、マーカー領域を説明する図を作るツールです。生物と領域を選ぶと、ミトコンドリアDNAや核の rDNA（18S・ITS・28S）の図をスライド用の画像として保存できます。
+環境DNA（eDNA）の発表などで、マーカー領域を説明する図を作るツールです。生物と領域を選ぶと、ミトコンドリアDNA、葉緑体DNA、核の rDNA（18S・ITS・28S）の図をスライド用の画像として保存できます。
 
 画面は日本語と英語に対応しています（右上で切り替え）。
 
-**English:** A browser tool for making figures of eDNA marker regions in mitochondrial DNA (12S, 16S, COI and others) and nuclear rDNA (18S, ITS and 28S) for slides and papers. Open `index.html`, choose an organism and regions, and save the figure as PNG or SVG. The interface is available in English (top right). Figures are free to use for any purpose; please consider citing the accession and retrieval date.
+**English:** A browser tool for making figures of eDNA marker regions in mitochondrial DNA (12S, 16S, COI and others), chloroplast DNA (trnL, rbcL, matK and trnH–psbA) and nuclear rDNA (18S, ITS and 28S) for slides and papers. Open `index.html`, choose an organism and regions, and save the figure as PNG or SVG. The interface is available in English (top right). Figures are free to use for any purpose; please consider citing the accession and retrieval date.
 
 ## 使い方
 
 `index.html` をブラウザで開きます。インストールは不要で、ネットにつながっていなくても使えます（ほかの種を NCBI から読み込むときだけ接続が必要です）。
 
-1. DNA（ミトコンドリアか核 rDNA）と生物を選びます。
+1. DNA（ミトコンドリア、葉緑体、核 rDNA）と生物を選びます。
 2. 領域を選びます。複数選べ、図の遺伝子をクリックしても選べます。何も選ばないと、全体が遺伝子の種類ごとに色分けされます。
 3. 「環状図」（核 rDNA では「全体図」）か「拡大図と primer」を選びます。
 4. PNG か SVG で保存するか、画像をコピーしてスライドに貼り付けます。背景は白か透過を選べます。図の中の文字は英語です。
@@ -19,7 +19,7 @@ SVG は、PowerPoint で図形に変換すると色や文字を直せます。
 
 ### ほかの種を使う
 
-「ほかの種を使う」に、ミトコンドリアゲノムか核 rDNA の NCBI accession（例：`NC_002707`、`LC505033`）を入れます。核 rDNA では、18S・5.8S・28S の位置がそれぞれ注釈されている record が使えます。入力した accession は NCBI に送られます。
+「ほかの種を使う」に、ミトコンドリアゲノム、葉緑体ゲノム、核 rDNA のどれかの NCBI accession（例：`NC_002707`、`NC_022958`、`LC505033`）を入れます。種類は自動で見分けます。核 rDNA では、18S・5.8S・28S の位置がそれぞれ注釈されている record が使えます。入力した accession は NCBI に送られます。
 
 ### primer
 
@@ -37,6 +37,19 @@ SVG は、PowerPoint で図形に変換すると色や文字を直せます。
 | V16S-U | 脊椎動物 | [Wang et al. 2023](https://doi.org/10.3389/fevo.2023.1164206) |
 | mlCOIintF / jgHCO2198 | 動物 | [Leray et al. 2013](https://doi.org/10.1186/1742-9994-10-34) |
 | LCO1490 / HCO2198 | 動物 | [Folmer et al. 1994](https://pubmed.ncbi.nlm.nih.gov/7881515/) |
+
+**葉緑体**
+
+| primer | 領域 | 対象 | 出典 |
+|---|---|---|---|
+| trnL g / h | trnL (UAA) intron の P6 loop | 陸上植物 | [Taberlet et al. 2007](https://doi.org/10.1093/nar/gkl938) |
+| trnL c / d | trnL (UAA) intron | 陸上植物 | [Taberlet et al. 1991](https://doi.org/10.1007/BF00037152) |
+| rbcLa-F / rbcLa-R | rbcL | 陸上植物 | [Kress & Erickson 2007](https://doi.org/10.1371/journal.pone.0000508)、[Kress et al. 2009](https://doi.org/10.1073/pnas.0909820106) |
+| Diat_rbcL_708F / R3（混合） | rbcL | 珪藻 | [Vasselon et al. 2017](https://doi.org/10.1016/j.ecolind.2017.06.024) |
+| matK 3F_KIM / 1R_KIM | matK | 被子植物 | [CBOL Plant Working Group 2009](https://doi.org/10.1073/pnas.0905845106) |
+| psbA3'f / trnHf_05 | trnH–psbA | 陸上植物 | [Sang et al. 1997](https://doi.org/10.2307/2446155)、Tate & Simpson 2003 |
+
+matK の 3F_KIM と 1R_KIM は、K.-J. Kim による未発表の primer として引用されているものです。
 
 **核 rDNA**
 
@@ -68,16 +81,20 @@ SVG は、PowerPoint で図形に変換すると色や文字を直せます。
 - 図は代表種1種のものです。同じ分類群でも、遺伝子の並びや長さが違う種があります。
 - マガキの record では、12S rRNA と 16S rRNA がそれぞれ2か所に注釈されています。
 - コイとマガキのミトコンドリアの record には、Control region の注釈がありません。
+- 葉緑体の図で名前と色を付けるのは、trnL intron、rbcL、matK、trnH–psbA だけです。primer も、この4つの領域とその前後 1,000 bp の中だけを調べます。
+- 葉緑体の逆向き反復（IR）は、record の注釈でなく配列から求めています。スギとクロレラ属の record には、長い IR がありません。
+- アマモの葉緑体の record には trnL (UAA) の注釈がないため、trnL intron の範囲を primer c・d の位置から求めています。
 - 核 rDNA は、くり返し並ぶ単位の1つを描いています。18S・ITS・28S の境界は record の注釈どおりで、record によって数塩基から十数塩基ほど違うことがあります。
 - ヒトの核 rDNA の record には ITS の注釈がないため、隣り合う rRNA 遺伝子の間を ITS としています。
 - 褐虫藻の核 rDNA の record には、18S と 28S の一部だけが入っています。
 
 ## データ
 
-内蔵の配列と注釈は、NCBI の [RefSeq](https://www.ncbi.nlm.nih.gov/refseq/) と [GenBank](https://www.ncbi.nlm.nih.gov/genbank/) から取得したものです。accession と取得日は、`js/data.js`（ミトコンドリア）、`js/data-rdna.js`（核 rDNA）と図のクレジットにあります。取り直すときは次を実行します（Node.js が必要）。
+内蔵の配列と注釈は、NCBI の [RefSeq](https://www.ncbi.nlm.nih.gov/refseq/) と [GenBank](https://www.ncbi.nlm.nih.gov/genbank/) から取得したものです。accession と取得日は、`js/data.js`（ミトコンドリア）、`js/data-cp.js`（葉緑体）、`js/data-rdna.js`（核 rDNA）と図のクレジットにあります。取り直すときは次を実行します（Node.js が必要）。
 
 ```
 node tools/build-data.mjs mt
+node tools/build-data.mjs cp
 node tools/build-data.mjs rdna
 ```
 
@@ -89,4 +106,4 @@ node --test "tests/*.mjs"
 
 ## ライセンス
 
-コードは [MIT License](LICENSE) です。`js/data.js` と `js/data-rdna.js` の配列と注釈は NCBI のデータで、MIT の対象ではありません。
+コードは [MIT License](LICENSE) です。`js/data.js`、`js/data-cp.js`、`js/data-rdna.js` の配列と注釈は NCBI のデータで、MIT の対象ではありません。

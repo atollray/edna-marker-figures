@@ -2,12 +2,12 @@
 {
   const $ = (id) => document.getElementById(id), T = MT.t;
   const paren = (s) => (MT.lang === "en" ? ` (${s})` : `（${s}）`);
-  const MAIN = { mt: ["12S rRNA", "16S rRNA", "COI", "Cytb", "Control region"], rdna: ["18S rRNA", "ITS1", "5.8S rRNA", "ITS2", "28S rRNA"] };
-  const genomes = [...MT.GENOMES, ...MT.RDNA], own = [];
+  const MAIN = { mt: ["12S rRNA", "16S rRNA", "COI", "Cytb", "Control region"], cp: ["trnL intron", "rbcL", "matK", "trnH–psbA"], rdna: ["18S rRNA", "ITS1", "5.8S rRNA", "ITS2", "28S rRNA"] };
+  const genomes = [...MT.GENOMES, ...MT.CPDNA, ...MT.RDNA], own = [];
   const st = { g: genomes[0], hi: ["12S rRNA"], view: "ring", primers: ["MiFish-U"], noPrimer: false, at: 0 };
   const locus = (g = st.g) => g.locus || "mt";
-  // もう一方の DNA に切り替えたときのために、選んだものを覚えておく
-  const kept = { rdna: { g: MT.RDNA[0], hi: ["18S rRNA"], primers: ["TAReuk454FWD1 / TAReukREV3"], noPrimer: false } };
+  // 別の DNA に切り替えたときのために、選んだものを覚えておく
+  const kept = { cp: { g: MT.CPDNA[0], hi: ["trnL intron"], primers: ["trnL g / h"], noPrimer: false }, rdna: { g: MT.RDNA[0], hi: ["18S rRNA"], primers: ["TAReuk454FWD1 / TAReukREV3"], noPrimer: false } };
 
   // 文字の幅はブラウザで測る。種類は draw.js の書体に合わせる
   const pen = document.createElement("canvas").getContext("2d");
@@ -54,7 +54,7 @@
     return b;
   };
   function regions() {
-    const names = [...new Set(st.g.f.filter((x) => x.k !== "tRNA").map((x) => x.n))];
+    const names = [...new Set(st.g.f.filter((x) => MT.isRegion(st.g, x)).map((x) => x.n))];
     const main = MAIN[locus()], more = names.filter((n) => !main.includes(n));
     $("main").replaceChildren(...main.map((n) => { const b = chip(n); b.disabled = !names.includes(n); return b; }));
     $("more").replaceChildren(...more.map(chip));
@@ -77,7 +77,7 @@
 
   function notes() {
     const g = st.g, out = [], count = {};
-    for (const x of g.f) if (x.k !== "tRNA") count[x.n] = (count[x.n] || 0) + 1;
+    for (const x of g.f) if (MT.isRegion(g, x)) count[x.n] = (count[x.n] || 0) + 1;
     if (locus() === "rdna") {
       const part = g.f.filter((x) => x.p).map((x) => x.n);
       if (part.length) out.push(T("この record では、{0} は一部だけです。", part.join(MT.lang === "ja" ? "、" : ", ")));
@@ -86,9 +86,12 @@
       if (g.flip) out.push(T("この record は逆向きに登録されているため、18S rRNA が左になるように描いています。"));
       return out.join(" ");
     }
-    if (!g.mito) out.push(T("この record には、ミトコンドリアの配列という記載がありません。"));
+    if (locus() === "cp") {
+      if (g.byPrimer) out.push(T("この record には trnL (UAA) の注釈がないため、trnL intron の範囲を primer c・d の位置から求めています。"));
+      if (!g.ir.length) out.push(T("この record には、長い逆向き反復（IR）が見つかりませんでした。"));
+    } else if (!g.mito) out.push(T("この record には、ミトコンドリアの配列という記載がありません。"));
     if (!g.circular) out.push(T("この record は環状と登録されていません。環の長さは record の長さで、ゲノム全体とは限りません。"));
-    if (!count["Control region"]) out.push(T("この record には Control region の注釈がありません。"));
+    if (locus() === "mt" && !count["Control region"]) out.push(T("この record には Control region の注釈がありません。"));
     for (const n in count) if (count[n] > 1) out.push(T("この種では、{0} が{1}か所に分かれて注釈されています。", n, count[n]));
     return out.join(" ");
   }
@@ -224,13 +227,14 @@
     if (bad) return say(bad, "ownmsg");
     if ([...MT.PRIMERS, ...own].some((x) => x.n === p.n)) return say(T("同じ名前の primer があります。別の名前にしてください。"), "ownmsg");
     const h = find(p);
+    if (!h && locus() === "cp") return say(T("マーカー領域とその前後 1,000 bp の中に、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。"), "ownmsg");
     if (!h) return say(T("この種の配列では、不一致が各5塩基以内で、向きの合う位置が見つかりませんでした。"), "ownmsg");
     own.push(p);
     // primer のある領域が選ばれていなければ、その領域を選ぶ
     const mid = h.s + h.ins / 2 + h.lf, inside = (c) => MT.dist(c.s, Math.round(mid), st.g.L) < c.len;
     let cls = MT.clusters(st.g, st.hi);
     if (!cls.some(inside)) {
-      const x = st.g.f.find((y) => y.k !== "tRNA" && inside({ s: y.s, len: MT.span(y.s, y.e, st.g.L) }));
+      const x = st.g.f.find((y) => MT.isRegion(st.g, y) && inside({ s: y.s, len: MT.span(y.s, y.e, st.g.L) }));
       if (x) { st.hi = [...st.hi, x.n]; cls = MT.clusters(st.g, st.hi); }
     }
     st.at = Math.max(0, cls.findIndex(inside));

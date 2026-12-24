@@ -1,5 +1,6 @@
-// 代表種の配列と注釈を NCBI から取り、js/data.js(ミトコンドリア)と js/data-rdna.js(核の rDNA)を作る。
+// 代表種の配列と注釈を NCBI から取り、js/data.js(ミトコンドリア)と js/data-cp.js(葉緑体)、js/data-rdna.js(核の rDNA)を作る。
 //   node tools/build-data.mjs mt
+//   node tools/build-data.mjs cp
 //   node tools/build-data.mjs rdna
 import { writeFile } from "node:fs/promises";
 import "../js/i18n.js";
@@ -14,6 +15,10 @@ const SETS = {
     ["NC_024511", "昆虫", "キイロショウジョウバエ"], ["NC_002184", "甲殻類", "ウシエビ"], ["NC_001276", "二枚貝", "マガキ"],
     ["NC_001453", "ウニ", "アメリカムラサキウニ"], ["NC_003522", "サンゴ", "ウスエダミドリイシ"],
   ] },
+  cp: { file: "data-cp.js", name: "CPDNA", from: "NCBI RefSeq", taxa: [
+    ["NC_000932", "被子植物", "シロイヌナズナ"], ["NC_031333", "被子植物", "イネ"], ["NC_036014", "被子植物", "アマモ"], ["NC_010548", "裸子植物", "スギ"],
+    ["NC_037507", "コケ植物", "ゼニゴケ"], ["NC_001865", "緑藻", "クロレラ属"], ["NC_018523", "褐藻", "マコンブ"], ["NC_008588", "珪藻", "フェオダクチラム属"],
+  ] },
   rdna: { file: "data-rdna.js", name: "RDNA", from: "NCBI RefSeq・GenBank", taxa: [
     ["JN628435", "魚類", "コイ"], ["X02995", "両生類", "アフリカツメガエル"], ["KT445934", "鳥類", "ニワトリ"], ["NR_145819", "哺乳類", "ヒト"],
     ["OM352413", "昆虫", "アオタテハモドキ"], ["MF993124", "カイアシ類", "カラヌス属"], ["MK419106", "二枚貝", "ミドリイガイ"],
@@ -22,12 +27,12 @@ const SETS = {
   ] },
 };
 const set = SETS[process.argv[2]];
-if (!set) throw new Error("mt か rdna を指定する");
+if (!set) throw new Error("mt、cp、rdna のどれかを指定する");
 const day = new Date().toLocaleDateString("sv");
 const out = [];
 for (const [acc, group, ja] of set.taxa) {
   const g = await MT.fetchRecord(acc);
-  if (g.seq.length !== g.L) throw new Error(`${acc}: 配列の長さが合わない`);
+  if (g.win ? !g.win.length : g.seq.length !== g.L) throw new Error(`${acc}: 配列の長さが合わない`);
   if ((g.locus || "mt") !== process.argv[2]) throw new Error(`${acc}: 種類が違う`);
   out.push({ group, ja, date: day, ...g });
   console.log(ja, g.acc, g.sp, g.L, g.f.map((x) => x.n + (x.p ? "(一部)" : "")).length);
